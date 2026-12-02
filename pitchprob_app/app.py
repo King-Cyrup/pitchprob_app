@@ -9,10 +9,11 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
-from config import LEAGUES, LOCK_MINUTES
+from config import LEAGUES, LOCK_MINUTES, SEASONS_BACK, season_label
 from db import connect, ensure_team_crests
 from modeling import home_advantage, load_model
 from report import calibration_by_spread, fetch_results
+from tracker import tracker_summary
 
 app = FastAPI(title="PitchProb")
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
@@ -274,6 +275,7 @@ def _ledger(conn) -> dict:
         "matchdays": _matchday_summary(conn),
         "home_advantages": _home_advantage_summary(),
         "spread_calibration": calibration_by_spread(fetch_results(conn)),
+        "tracker": tracker_summary(conn),
     }
 
 
@@ -282,6 +284,7 @@ def _competition_payload(code: str) -> dict:
     return {
         "code": code,
         "name": info.get("name", code),
+        "country": info.get("country", ""),
         "kind": info.get("kind", "club"),
         "emblem_url": info.get("emblem_url"),
     }
@@ -310,12 +313,34 @@ def _match_context(conn, league: str, home: str, away: str, before_date: str) ->
         ).fetchall()
     else:
         rows = conn.execute(
-            """SELECT match_date AS date, home, away, home_goals, away_goals
+            """SELECT match_date AS date, season, home, away, home_goals, away_goals
                FROM matches
                WHERE league = ? AND match_date < ?
                  AND (home IN (?, ?) OR away IN (?, ?))
                ORDER BY match_date DESC LIMIT 40""",
             (league, before_date, home, away, home, away),
+        ).fetchall()
+
+    fixture_season_start = int(season_label(date.fromisoformat(before_date))[:4])
+    history_start = date(fixture_season_start - SEASONS_BACK, 7, 1).isoformat()
+    if LEAGUES.get(league, {}).get("kind") == "national":
+        meeting_rows = conn.execute(
+            """SELECT date, home_team AS home, away_team AS away, home_score AS home_goals,
+                      away_score AS away_goals
+               FROM intl_matches
+               WHERE date >= ? AND date < ?
+                 AND ((home_team = ? AND away_team = ?) OR (home_team = ? AND away_team = ?))
+               ORDER BY date DESC""",
+            (history_start, before_date, home, away, away, home),
+        ).fetchall()
+    else:
+        meeting_rows = conn.execute(
+            """SELECT match_date AS date, home, away, home_goals, away_goals
+               FROM matches
+               WHERE league = ? AND match_date >= ? AND match_date < ?
+                 AND ((home = ? AND away = ?) OR (home = ? AND away = ?))
+               ORDER BY match_date DESC""",
+            (league, history_start, before_date, home, away, away, home),
         ).fetchall()
 
     forms: dict[str, list[str]] = {home: [], away: []}
@@ -329,15 +354,16 @@ def _match_context(conn, league: str, home: str, away: str, before_date: str) ->
             form = forms.get(team)
             if form is not None and len(form) < 5:
                 form.append("W" if goals_for > goals_against else "L" if goals_for < goals_against else "D")
-        if (match["home"] == home and match["away"] == away) or (match["home"] == away and match["away"] == home):
-            outcome = ("W" if match["home_goals"] > match["away_goals"]
-                       else "L" if match["home_goals"] < match["away_goals"] else "D")
-            if match["home"] != home:
-                outcome = {"W": "L", "D": "D", "L": "W"}[outcome]
-            meetings.append({**match, "score": f"{match['home_goals']}-{match['away_goals']}",
-                             "fixture_outcome": outcome})
-            if len(meetings) >= 10:
-                break
+
+    for row in meeting_rows:
+        match = dict(row)
+        match["season"] = match.get("season") or season_label(date.fromisoformat(match["date"]))
+        outcome = ("W" if match["home_goals"] > match["away_goals"]
+                   else "L" if match["home_goals"] < match["away_goals"] else "D")
+        if match["home"] != home:
+            outcome = {"W": "L", "D": "D", "L": "W"}[outcome]
+        meetings.append({**match, "score": f"{match['home_goals']}-{match['away_goals']}",
+                         "fixture_outcome": outcome})
 
     context["form_home"] = forms.get(home, [])
     context["form_away"] = forms.get(away, [])
@@ -575,6 +601,12 @@ def api_ledger() -> dict:
         return _ledger(conn)
 
 
+@app.get("/api/tracker", dependencies=[Depends(require_login)])
+def api_tracker() -> dict:
+    with connect() as conn:
+        return tracker_summary(conn)
+
+
 @app.get("/api/matches", dependencies=[Depends(require_login)])
 def api_matches(date_param: str | None = Query(default=None, alias="date"), competition: str | None = None) -> dict:
     match_day = _parse_api_date(date_param)
@@ -749,6 +781,7 @@ def api_match(match_id: int) -> dict:
         competition = {
             "code": row["league"],
             "name": LEAGUES.get(row["league"], {}).get("name", row["league"]),
+            "country": LEAGUES.get(row["league"], {}).get("country", ""),
             "stage": row["stage"] or None,
             "emblem_url": LEAGUES.get(row["league"], {}).get("emblem_url"),
             "kind": LEAGUES.get(row["league"], {}).get("kind", "club"),
@@ -937,6 +970,7 @@ def api_insights(source: str = "live") -> dict:
         "calibration": calibration,
         "spread_calibration": spread_calibration,
         "comparison": comparison,
+        "tracker": tracker_summary(conn),
         "leagues": [
             {
                 "league": row["league"],

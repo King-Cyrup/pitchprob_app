@@ -120,6 +120,7 @@ check-names      Find team names that need manual aliases
 evaluate         Walk-forward backtest on the previous season
 report [LEAGUE]  Print a results report with calibration bands
 status           Show table counts
+tracker          Print tracker snapshots, calibration bands, and pattern summaries
 teams <CODE>     List the team names the model knows for a league
 daily            Run the full pipeline end-to-end
 ```
@@ -138,7 +139,7 @@ Edit `LEAGUES` in `config.py`. Each entry maps a short code to:
 
 ## Database
 
-A single SQLite file at `data/pitchprob.db`. Four tables:
+A single SQLite file at `data/pitchprob.db`. Key tables:
 
 | Table       | Purpose                                             |
 |-------------|-----------------------------------------------------|
@@ -146,6 +147,8 @@ A single SQLite file at `data/pitchprob.db`. Four tables:
 | `fixtures`  | Upcoming matches from the API                       |
 | `predictions` | Per-fixture probabilities from the model         |
 | `grades`    | Scored predictions (log loss + RPS vs baseline)     |
+| `forecast_snapshots` | Immutable probability snapshots for later grading |
+| `result_revisions` | Audit trail for corrected match results |
 
 ## Tests
 

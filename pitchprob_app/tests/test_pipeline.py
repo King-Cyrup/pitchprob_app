@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import config, db, modeling, names, predict, evaluate, sync_fixtures, load_history, report  # noqa: E402
+import config, db, modeling, names, predict, evaluate, sync_fixtures, load_history, report, tracker  # noqa: E402
 
 TEAMS = ["Man City", "Man United", "Arsenal", "Chelsea", "Liverpool", "Tottenham", "Newcastle", "Wolves",
          "Brighton", "Everton", "Fulham", "Leeds", "Nott'm Forest", "West Ham", "Aston Villa", "Brentford",
@@ -55,6 +55,17 @@ def test_metrics():
     assert modeling.rps_1x2((1.0, 0.0, 0.0), "H") == pytest.approx(0.0)
     assert modeling.rps_1x2((0.0, 0.0, 1.0), "H") == pytest.approx(1.0)  # worst case
     assert modeling.rps_1x2((1/3, 1/3, 1/3), "D") == pytest.approx(1/9)   # hand-calculated: 0.5*((1/3)^2+(1/3)^2)
+    assert modeling.brier_1x2((1.0, 0.0, 0.0), "H") == pytest.approx(0.0)
+
+
+def test_wilson_interval_and_empty_tracker(env):
+    low, high = tracker.wilson_interval(50, 100)
+    assert 0.40 < low < 0.50 and 0.50 < high < 0.60
+    with db.connect() as conn:
+        summary = tracker.tracker_summary(conn)
+    assert summary["n"] == 0
+    assert summary["snapshots"] == 0
+    assert summary["patterns"] == []
 
 
 def test_home_advantage_and_spread_calibration():
@@ -165,8 +176,10 @@ def test_nextjs_api_contracts(env, monkeypatch):
             })),
         )
         conn.execute(
-            """INSERT INTO grades VALUES
-               (7101, 2, 1, 'H', 0.73, 0.12, 0.4, 0.5, 0.9, ?)""",
+            """INSERT INTO grades
+               (fd_match_id, home_goals, away_goals, outcome, logloss_1x2, rps_1x2,
+                logloss_over25, logloss_btts, base_logloss_1x2, graded_at)
+               VALUES (7101, 2, 1, 'H', 0.73, 0.12, 0.4, 0.5, 0.9, ?)""",
             (kickoff,),
         )
 
@@ -283,6 +296,9 @@ def test_full_pipeline(env, monkeypatch):
     with db.connect() as conn:
         preds = conn.execute("SELECT * FROM predictions").fetchall()
         assert len(preds) == 2
+        snapshots = conn.execute("SELECT * FROM forecast_snapshots").fetchall()
+        assert len(snapshots) == 2
+        assert all(row["model_version"] in ("dc", "dc_elo50", "dc_platt") for row in snapshots)
         for p in preds:
             assert p["p_home"] + p["p_draw"] + p["p_away"] == pytest.approx(1.0, abs=1e-6)
             assert 0 < p["p_over25"] < 1 and 0 < p["p_btts"] < 1
@@ -297,6 +313,22 @@ def test_full_pipeline(env, monkeypatch):
         g = conn.execute("SELECT * FROM grades").fetchall()
         assert len(g) == 2 and g[0]["outcome"] == "H"
         assert g[0]["logloss_1x2"] > 0
+        first = todo[0]
+        conn.execute(
+            "UPDATE matches SET home_goals = 0, away_goals = 2 WHERE league = 'PL' AND home = ? AND away = ?",
+            first,
+        )
+    predict.grade_predictions()
+    with db.connect() as conn:
+        corrected = conn.execute(
+            "SELECT g.outcome, COUNT(r.fd_match_id) AS revisions "
+            "FROM grades g LEFT JOIN result_revisions r ON r.fd_match_id = g.fd_match_id "
+            "JOIN fixtures f ON f.fd_match_id = g.fd_match_id "
+            "WHERE f.home = ? AND f.away = ?",
+            first,
+        ).fetchone()
+        assert corrected["outcome"] == "A"
+        assert corrected["revisions"] == 1
     # web app
     from fastapi.testclient import TestClient
     import app as webapp

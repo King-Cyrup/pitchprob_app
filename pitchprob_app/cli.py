@@ -61,6 +61,8 @@ def status() -> None:
         for table in ("fixtures", "predictions", "grades"):
             print(f"{table}: {conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]}")
         print(f"Backtest rows: {conn.execute('SELECT COUNT(*) FROM backtest').fetchone()[0]}")
+        print(f"Forecast snapshots: {conn.execute('SELECT COUNT(*) FROM forecast_snapshots').fetchone()[0]}")
+        print(f"Result revisions: {conn.execute('SELECT COUNT(*) FROM result_revisions').fetchone()[0]}")
 
 
 def teams(league: str | None) -> None:
@@ -85,7 +87,7 @@ def main() -> None:
     parser.add_argument("command", choices=[
         "init-db", "check-access", "load-history", "sync-fixtures", "check-names", "train", "evaluate",
         "predict", "grade", "daily", "status", "teams", "report", "compare-recency", "load-international",
-        "backtest", "compare", "market-check"])
+        "backtest", "compare", "market-check", "tracker"])
     parser.add_argument("league", nargs="?", help="league code, used by 'teams' and 'report' commands")
     parser.add_argument("--old", default=None, help="old model version for 'compare' command")
     parser.add_argument("--new", default=None, help="new model version for 'compare' command")
@@ -121,7 +123,7 @@ def main() -> None:
 
         stages = [
             ("1/6 international results", load_international_results),
-            ("2/6 club results", lambda: load_history(seasons_to_load()[-2:])),
+            ("2/6 club results", lambda: load_history(seasons_to_load())),
             ("3/6 fixtures", sync_fixtures),
             ("4/6 train", train_all),
             ("5/6 predict", make_predictions),
@@ -157,6 +159,11 @@ def main() -> None:
         _run_compare(args)
     elif args.command == "market-check":
         _run_market_check()
+    elif args.command == "tracker":
+        import json as _json
+        from tracker import tracker_summary
+        with connect() as conn:
+            print(_json.dumps(tracker_summary(conn), indent=2))
 
 
 def _run_compare(args) -> None:

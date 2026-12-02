@@ -26,7 +26,7 @@ def main() -> None:
         print(f"  Warning: could not refresh international results ({err})")
 
     print("2/6 Refreshing historical results")
-    load_history(seasons[-2:], strict=True)
+    load_history(seasons, strict=True)
 
     print("3/6 Refreshing upcoming fixtures")
     sync_fixtures(strict=True)

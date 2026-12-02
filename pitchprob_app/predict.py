@@ -7,6 +7,7 @@ from config import LEAGUES, LOCK_MINUTES, USE_ELO_BLEND, USE_PLATT, ELO_BLEND_WE
 from db import connect
 from modeling import (
     baseline_probs,
+    brier_1x2,
     corner_forecast,
     load_corner_model,
     load_matches,
@@ -179,6 +180,21 @@ def make_predictions() -> None:
                         "model_version": model_ver,
                     },
                 )
+                conn.execute(
+                    """INSERT OR IGNORE INTO forecast_snapshots
+                       (fd_match_id, created_at, model_trained_at, model_version,
+                        p_home, p_draw, p_away, p_over15, p_over25, p_btts,
+                        xg_home, xg_away, markets_json, corners_json)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        fixture["fd_match_id"], now.isoformat(), trained_at or "", model_ver,
+                        prediction["p_home"], prediction["p_draw"], prediction["p_away"],
+                        prediction.get("p_over15"), prediction["p_over25"], prediction["btts"],
+                        prediction["xg_home"], prediction["xg_away"],
+                        json.dumps(markets, separators=(",", ":"), allow_nan=False),
+                        json.dumps(corners, separators=(",", ":"), allow_nan=False),
+                    ),
+                )
                 written += 1
             lock_note = f", {locked} inside the prediction cutoff" if locked else ""
             print(f"  {code}: {written} forecasts written, {skipped} unavailable{lock_note}")
@@ -187,22 +203,55 @@ def make_predictions() -> None:
 def _grade_one(conn, fixture, prediction, home_goals: int, away_goals: int, trained_history) -> None:
     now = datetime.now(timezone.utc).isoformat()
     outcome = outcome_of(home_goals, away_goals)
+    previous = conn.execute(
+        "SELECT home_goals, away_goals FROM grades WHERE fd_match_id = ?",
+        (fixture["fd_match_id"],),
+    ).fetchone()
+    if previous is not None and (
+        previous["home_goals"] != home_goals or previous["away_goals"] != away_goals
+    ):
+        conn.execute(
+            """INSERT OR IGNORE INTO result_revisions
+               (fd_match_id, revision_at, home_goals, away_goals, outcome, source)
+               VALUES (?, ?, ?, ?, ?, 'match-history')""",
+            (fixture["fd_match_id"], now, home_goals, away_goals, outcome),
+        )
     probabilities = (prediction["p_home"], prediction["p_draw"], prediction["p_away"])
     baseline = baseline_probs(trained_history)
     over15 = home_goals + away_goals > 1
     over25 = home_goals + away_goals > 2
     btts = home_goals > 0 and away_goals > 0
+    logloss_over15 = (
+        log_loss(prediction["p_over15"] if over15 else 1 - prediction["p_over15"])
+        if prediction["p_over15"] is not None else None
+    )
     conn.execute(
-        """INSERT OR IGNORE INTO grades
+        """INSERT INTO grades
            (fd_match_id, home_goals, away_goals, outcome, logloss_1x2, rps_1x2,
-            logloss_over25, logloss_btts, base_logloss_1x2, graded_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            logloss_over25, logloss_btts, base_logloss_1x2, graded_at,
+            brier_1x2, logloss_over15, model_version)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (fd_match_id) DO UPDATE SET
+             home_goals = excluded.home_goals,
+             away_goals = excluded.away_goals,
+             outcome = excluded.outcome,
+             logloss_1x2 = excluded.logloss_1x2,
+             rps_1x2 = excluded.rps_1x2,
+             logloss_over25 = excluded.logloss_over25,
+             logloss_btts = excluded.logloss_btts,
+             base_logloss_1x2 = excluded.base_logloss_1x2,
+             graded_at = excluded.graded_at,
+             brier_1x2 = excluded.brier_1x2,
+             logloss_over15 = excluded.logloss_over15,
+             model_version = excluded.model_version""",
         (
             fixture["fd_match_id"], home_goals, away_goals, outcome,
             log_loss(probabilities["HDA".index(outcome)]), rps_1x2(probabilities, outcome),
             log_loss(prediction["p_over25"] if over25 else 1 - prediction["p_over25"]),
             log_loss(prediction["p_btts"] if btts else 1 - prediction["p_btts"]),
             log_loss(baseline["HDA".index(outcome)]), now,
+            brier_1x2(probabilities, outcome), logloss_over15,
+            prediction["model_version"] if "model_version" in prediction.keys() and prediction["model_version"] else "dc",
         ),
     )
     market_losses = {
@@ -233,9 +282,9 @@ def grade_predictions() -> None:
     with connect() as conn:
         rows = conn.execute(
             """SELECT f.*, p.p_home, p.p_draw, p.p_away, p.p_over15, p.p_over25, p.p_btts,
-                      p.markets_json, p.corners_json
+                      p.markets_json, p.corners_json, p.model_version
                FROM predictions p JOIN fixtures f ON f.fd_match_id = p.fd_match_id
-               WHERE f.league != 'UNL' AND p.fd_match_id NOT IN (SELECT fd_match_id FROM grades)
+               WHERE f.league != 'UNL'
                ORDER BY f.kickoff_utc"""
         ).fetchall()
         graded = 0
@@ -257,9 +306,9 @@ def grade_predictions() -> None:
 
         national_rows = conn.execute(
             """SELECT f.*, p.p_home, p.p_draw, p.p_away, p.p_over15, p.p_over25, p.p_btts,
-                      p.markets_json, p.corners_json
+                          p.markets_json, p.corners_json, p.model_version
                FROM predictions p JOIN fixtures f ON f.fd_match_id = p.fd_match_id
-               WHERE f.league = 'UNL' AND f.fd_match_id NOT IN (SELECT fd_match_id FROM grades)
+               WHERE f.league = 'UNL'
                ORDER BY f.kickoff_utc"""
         ).fetchall()
         national_graded = 0

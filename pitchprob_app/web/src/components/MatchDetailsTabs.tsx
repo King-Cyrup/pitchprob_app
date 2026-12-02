@@ -35,8 +35,13 @@ function kickoffLabel(kickoff: string) {
 
 function meetingDate(date: string) {
   return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit", month: "short", year: "numeric", timeZone: "UTC",
+    day: "2-digit", month: "short", timeZone: "UTC",
   }).format(new Date(`${date}T00:00:00Z`));
+}
+
+function seasonLabel(season: string) {
+  const match = season.match(/^(\d{4})-(\d{4})$/);
+  return match ? `${match[1].slice(-2)}/${match[2].slice(-2)}` : season;
 }
 
 /** Build a tab URL whether the base path already has a query string or not. */
@@ -216,6 +221,13 @@ export default function MatchDetailsTabs({
         return others.sort((a, b) => b.value - a.value)[0];
       })()
     : null;
+
+  const h2hGroups = new Map<string, MatchDetails["context"]["h2h"]>();
+  for (const meeting of match.context.h2h) {
+    const seasonMeetings = h2hGroups.get(meeting.season) ?? [];
+    seasonMeetings.push(meeting);
+    h2hGroups.set(meeting.season, seasonMeetings);
+  }
 
   return (
     <>
@@ -601,27 +613,52 @@ export default function MatchDetailsTabs({
 
           <h3 className={styles.subsectionTitle}>Head-to-head</h3>
           {match.context.h2h.length ? (
-            <div className={styles.h2hList}>
-              {match.context.h2h.map((meeting) => (
-                <article className={styles.h2hCard} key={`${meeting.date}-${meeting.home}-${meeting.away}`}>
-                  <div className={styles.h2hDate}>
-                    <time dateTime={meeting.date}>{meetingDate(meeting.date)}</time>
-                    <span>FT</span>
-                  </div>
-                  <div className={styles.h2hTeams}>
-                    <div className={`${styles.h2hSide} ${styles.h2hHome}`}>
-                      <span className={styles.h2hTeamName}>{meeting.home}</span>
-                    </div>
-                    <div className={styles.h2hScore} aria-label={`Final score ${meeting.score}`}>
-                      {meeting.score.split("-").map((goals, index) => (
-                        <span key={index}>{goals.trim()}</span>
-                      ))}
-                    </div>
-                    <div className={`${styles.h2hSide} ${styles.h2hAway}`}>
-                      <span className={styles.h2hTeamName}>{meeting.away}</span>
+            <div className={styles.h2hGroups}>
+              {Array.from(h2hGroups, ([season, meetings]) => (
+                <section className={styles.h2hGroup} key={season}>
+                  <div className={styles.h2hHeading}>
+                    {match.competition.emblem_url && (
+                      <img src={match.competition.emblem_url} alt="" loading="lazy" />
+                    )}
+                    <div>
+                      <div className={styles.h2hLeague}>
+                        {match.competition.name} {seasonLabel(season)}
+                      </div>
+                      <div className={styles.h2hCountry}>{match.competition.country}</div>
                     </div>
                   </div>
-                </article>
+                  <div className={styles.h2hList}>
+                    {meetings.map((meeting) => {
+                      const homeIsFixtureHome = meeting.home === match.home.name;
+                      const awayIsFixtureHome = meeting.away === match.home.name;
+                      return (
+                        <article className={styles.h2hCard} key={`${meeting.date}-${meeting.home}-${meeting.away}`}>
+                          <div className={styles.h2hDate}>
+                            <time dateTime={meeting.date}>{meetingDate(meeting.date)}</time>
+                            <span>FT</span>
+                          </div>
+                          <div className={styles.h2hTeams}>
+                            <div className={`${styles.h2hSide} ${styles.h2hHome}`}>
+                              <span className={styles.h2hTeamName}>{meeting.home}</span>
+                              <TeamBadge name={meeting.home}
+                                crest={homeIsFixtureHome ? match.home.badge_url : match.away.badge_url} />
+                            </div>
+                            <div className={styles.h2hScore} aria-label={`Final score ${meeting.score}`}>
+                              {meeting.score.split("-").map((goals, index) => (
+                                <span key={index}>{goals.trim()}</span>
+                              ))}
+                            </div>
+                            <div className={`${styles.h2hSide} ${styles.h2hAway}`}>
+                              <TeamBadge name={meeting.away}
+                                crest={awayIsFixtureHome ? match.home.badge_url : match.away.badge_url} />
+                              <span className={styles.h2hTeamName}>{meeting.away}</span>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
               ))}
             </div>
           ) : <p className={styles.muted}>No previous meetings on record.</p>}

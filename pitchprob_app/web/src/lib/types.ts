@@ -98,6 +98,7 @@ export type MatchContext = {
   form_away: string[];
   h2h: Array<{
     date: string;
+    season: string;
     home: string;
     away: string;
     score: string;
@@ -116,6 +117,7 @@ export type MatchDetails = {
   competition: {
     code: string;
     name: string;
+    country: string;
     stage: string | null;
     emblem_url: string | null;
     kind: string;
@@ -177,4 +179,11 @@ export type InsightsResponse = {
   spread_calibration: Array<{ from: number; to: number; n: number; confidence: number; hit_rate: number; range?: string }>;
   comparison: Array<{ model: string; n: number; logloss: number; pick_rate: number | null }>;
   leagues: Array<{ league: string; league_name: string; n: number; goals_per_match: number }>;
+  tracker?: {
+    n: number;
+    snapshots: number;
+    pattern_status: string;
+    market_status: Array<{ market: string; n: number; avg_logloss?: number; status: string }>;
+    patterns: Array<{ type: string; band: string; n: number; observation: string; interval: [number, number] }>;
+  };
 };

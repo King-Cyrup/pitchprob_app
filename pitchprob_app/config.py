@@ -27,19 +27,19 @@ _load_dotenv()
 # key = our short code (also the football-data.org competition code)
 # fd_code = football-data.org competition code, pb_name = penaltyblog / football-data.co.uk name
 LEAGUES = {
-    "PL": {"name": "Premier League", "fd_code": "PL", "pb_name": "ENG Premier League",
+    "PL": {"name": "Premier League", "country": "England", "fd_code": "PL", "pb_name": "ENG Premier League",
            "emblem_url": "https://crests.football-data.org/PL.png", "kind": "club"},
-    "PD": {"name": "La Liga", "fd_code": "PD", "pb_name": "ESP La Liga",
+    "PD": {"name": "La Liga", "country": "Spain", "fd_code": "PD", "pb_name": "ESP La Liga",
            "emblem_url": "https://crests.football-data.org/PD.png", "kind": "club"},
-    "SA": {"name": "Serie A", "fd_code": "SA", "pb_name": "ITA Serie A",
+    "SA": {"name": "Serie A", "country": "Italy", "fd_code": "SA", "pb_name": "ITA Serie A",
            "emblem_url": "https://crests.football-data.org/SA.png", "kind": "club"},
-    "BL1": {"name": "Bundesliga", "fd_code": "BL1", "pb_name": "DEU Bundesliga 1",
+    "BL1": {"name": "Bundesliga", "country": "Germany", "fd_code": "BL1", "pb_name": "DEU Bundesliga 1",
             "emblem_url": "https://crests.football-data.org/BL1.png", "kind": "club"},
-    "FL1": {"name": "Ligue 1", "fd_code": "FL1", "pb_name": "FRA Ligue 1",
+    "FL1": {"name": "Ligue 1", "country": "France", "fd_code": "FL1", "pb_name": "FRA Ligue 1",
             "emblem_url": "https://crests.football-data.org/FL1.png", "kind": "club"},
-    "CL": {"name": "Champions League", "fd_code": "CL", "pb_name": None,
+    "CL": {"name": "Champions League", "country": "Europe", "fd_code": "CL", "pb_name": None,
            "emblem_url": "https://crests.football-data.org/CL.png", "kind": "club"},
-    "UNL": {"name": "UEFA Nations League", "fd_code": "UNL", "pb_name": None,
+    "UNL": {"name": "UEFA Nations League", "country": "Europe", "fd_code": "UNL", "pb_name": None,
             "emblem_url": None, "kind": "national"},
 }
 

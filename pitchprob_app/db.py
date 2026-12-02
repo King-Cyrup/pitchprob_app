@@ -49,12 +49,41 @@ CREATE TABLE IF NOT EXISTS predictions (
     corners_json TEXT,
     model_version TEXT
 );
+CREATE TABLE IF NOT EXISTS forecast_snapshots (
+    fd_match_id INTEGER NOT NULL REFERENCES fixtures(fd_match_id),
+    created_at TEXT NOT NULL,
+    model_trained_at TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    p_home REAL NOT NULL,
+    p_draw REAL NOT NULL,
+    p_away REAL NOT NULL,
+    p_over15 REAL,
+    p_over25 REAL NOT NULL,
+    p_btts REAL NOT NULL,
+    xg_home REAL NOT NULL,
+    xg_away REAL NOT NULL,
+    markets_json TEXT,
+    corners_json TEXT,
+    PRIMARY KEY (fd_match_id, created_at)
+);
 CREATE TABLE IF NOT EXISTS grades (
     fd_match_id INTEGER PRIMARY KEY REFERENCES fixtures(fd_match_id),
     home_goals INTEGER NOT NULL, away_goals INTEGER NOT NULL, outcome TEXT NOT NULL,
     logloss_1x2 REAL NOT NULL, rps_1x2 REAL NOT NULL,
     logloss_over25 REAL NOT NULL, logloss_btts REAL NOT NULL,
-    base_logloss_1x2 REAL NOT NULL, graded_at TEXT NOT NULL
+    base_logloss_1x2 REAL NOT NULL, graded_at TEXT NOT NULL,
+    brier_1x2 REAL,
+    logloss_over15 REAL,
+    model_version TEXT
+);
+CREATE TABLE IF NOT EXISTS result_revisions (
+    fd_match_id INTEGER NOT NULL REFERENCES fixtures(fd_match_id),
+    revision_at TEXT NOT NULL,
+    home_goals INTEGER NOT NULL,
+    away_goals INTEGER NOT NULL,
+    outcome TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'match-history',
+    PRIMARY KEY (fd_match_id, revision_at)
 );
 CREATE TABLE IF NOT EXISTS market_grades (
     fd_match_id INTEGER NOT NULL REFERENCES fixtures(fd_match_id),
@@ -118,6 +147,11 @@ def init_db() -> None:
                 "p_over15": "REAL",
                 "markets_json": "TEXT",
                 "corners_json": "TEXT",
+                "model_version": "TEXT",
+            },
+            "grades": {
+                "brier_1x2": "REAL",
+                "logloss_over15": "REAL",
                 "model_version": "TEXT",
             },
             "backtest": {

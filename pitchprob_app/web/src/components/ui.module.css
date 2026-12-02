@@ -250,25 +250,25 @@
 .tabActive { border-bottom-color: var(--accent); color: var(--accent); font-weight: 650; }
 .section { margin-top: 22px; }
 .sectionTitle { margin-bottom: 10px; font-size: 16px; font-weight: 650; }
-.h2hGroups { display: grid; gap: 24px; }
-.h2hGroup { display: grid; gap: 10px; }
-.h2hHeading { display: flex; align-items: center; gap: 12px; }
-.h2hHeading img { flex: 0 0 30px; width: 30px; height: 30px; object-fit: contain; }
-.h2hLeague { font-size: 14px; font-weight: 700; }
-.h2hCountry { color: var(--muted); font-size: 12px; }
-.h2hList { display: grid; gap: 10px; }
-.h2hCard { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; min-height: 92px; padding: 12px 16px; border-radius: 12px; background: var(--surface-2); }
-.h2hDate { display: grid; align-content: center; gap: 1px; min-height: 44px; padding-right: 12px; border-right: 1px solid var(--line); text-align: center; }
-.h2hDate time { color: var(--muted); font-size: 11px; text-transform: uppercase; }
-.h2hDate span { font-size: 13px; font-weight: 600; }
-.h2hTeams { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 18px; padding-left: 18px; }
-.h2hSide { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.h2hGroups { display: grid; gap: 18px; }
+.h2hGroup { display: grid; gap: 8px; }
+.h2hHeading { display: flex; align-items: center; gap: 9px; }
+.h2hHeading img { flex: 0 0 24px; width: 24px; height: 24px; object-fit: contain; }
+.h2hLeague { font-size: 13px; font-weight: 700; }
+.h2hCountry { color: var(--muted); font-size: 11px; }
+.h2hList { display: grid; gap: 8px; }
+.h2hCard { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; min-height: 70px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.h2hDate { display: grid; align-content: center; gap: 1px; min-height: 42px; padding-right: 8px; border-right: 1px solid var(--line); text-align: center; }
+.h2hDate time { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+.h2hDate span { font-size: 11px; font-weight: 600; }
+.h2hTeams { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 7px; padding-left: 9px; }
+.h2hSide { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .h2hHome { justify-content: flex-end; }
 .h2hAway { justify-content: flex-start; }
-.h2hSide .badge { flex-basis: 34px; width: 34px; height: 34px; }
-.h2hTeamName { overflow: hidden; font-size: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.h2hScore { display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.h2hScore span + span::before { margin-right: 8px; color: var(--muted); content: "–"; }
+.h2hSide .badge { flex-basis: 22px; width: 22px; height: 22px; font-size: 8px; }
+.h2hTeamName { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.h2hScore { display: flex; align-items: center; gap: 5px; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.h2hScore span + span::before { margin-right: 5px; color: var(--muted); content: "–"; }
 .statGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); background: var(--line); }
 .stat { min-height: 72px; padding: 12px; background: var(--surface); }
 .statLabel { display: block; color: var(--muted); font-size: 11px; }

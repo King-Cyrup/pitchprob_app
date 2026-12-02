@@ -73,6 +73,33 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
               ) : <p className={styles.muted}>There are not enough graded matches for a comparison.</p>}
             </section>
 
+            {data.tracker && (
+              <section className={styles.panel} aria-labelledby="tracker-heading">
+                <h2 className={styles.panelTitle} id="tracker-heading">Prediction tracker</h2>
+                <p className={styles.panelCaption}>
+                  {data.tracker.snapshots} immutable forecast snapshots; {data.tracker.pattern_status}
+                </p>
+                {data.tracker.market_status.length > 0 && (
+                  <table className={styles.dataTable}>
+                    <thead><tr><th>Market</th><th>Matches</th><th>Avg. log loss</th><th>Status</th></tr></thead>
+                    <tbody>{data.tracker.market_status.map((market) => (
+                      <tr key={market.market}>
+                        <td>{market.market}</td>
+                        <td>{market.n}</td>
+                        <td>{market.avg_logloss === undefined ? "—" : market.avg_logloss.toFixed(3)}</td>
+                        <td>{market.status}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                )}
+                {data.tracker.patterns.length > 0 ? data.tracker.patterns.map((pattern) => (
+                  <p className={styles.muted} key={`${pattern.type}-${pattern.band}`}>
+                    <strong>{pattern.band}:</strong> {pattern.observation}
+                  </p>
+                )) : <p className={styles.muted}>No pattern has enough graded matches to summarize yet.</p>}
+              </section>
+            )}
+
             <section className={styles.panel} aria-labelledby="goals-heading">
               <h2 className={styles.panelTitle} id="goals-heading">Goals per match by league</h2>
               <p className={styles.panelCaption}>Based on recorded completed matches in the local results history.</p>

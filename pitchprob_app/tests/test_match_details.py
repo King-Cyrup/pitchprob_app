@@ -78,6 +78,7 @@ def test_match_details_shape_for_a_club_match(env, monkeypatch):
 
     # the blocks the four tabs read
     assert details["competition"]["code"] == "PL"
+    assert details["competition"]["country"] == "England"
     assert details["home"] == {"name": "Arsenal", "badge_url": None}
     assert details["away"] == {"name": "Chelsea", "badge_url": None}
     assert details["forecast"]["pick"] == "H"
@@ -229,6 +230,29 @@ def test_match_context_counts_form_and_meetings(env, monkeypatch):
     # only the two Arsenal v Chelsea meetings count as head-to-head
     assert len(context["h2h"]) == 2
     assert context["h2h"][0]["score"] == "1-1"
+
+
+def test_match_context_finds_meetings_across_three_seasons(env):
+    from app import _match_context
+
+    with db.connect() as conn:
+        _store_match(conn, home="Arsenal", away="Chelsea", home_goals=2, away_goals=1,
+                     season="2023-2024", date="2023-10-01")
+        _store_match(conn, home="Chelsea", away="Arsenal", home_goals=1, away_goals=0,
+                     season="2024-2025", date="2024-10-01")
+        _store_match(conn, home="Arsenal", away="Chelsea", home_goals=3, away_goals=0,
+                     season="2022-2023", date="2022-10-01")
+        for index in range(45):
+            _store_match(
+                conn, home="Arsenal", away=f"Opponent {index}", home_goals=1, away_goals=0,
+                season="2025-2026", date=f"2025-{index // 28 + 1:02d}-{index % 28 + 1:02d}",
+            )
+
+    with db.connect() as conn:
+        context = _match_context(conn, "PL", "Arsenal", "Chelsea", "2026-11-01")
+
+    assert [meeting["date"] for meeting in context["h2h"]] == ["2024-10-01", "2023-10-01"]
+    assert [meeting["season"] for meeting in context["h2h"]] == ["2024-2025", "2023-2024"]
 
 
 def test_validation_status_follows_the_rule():

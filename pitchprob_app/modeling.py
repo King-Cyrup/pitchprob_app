@@ -150,6 +150,12 @@ def rps_1x2(probs: tuple[float, float, float], outcome: str) -> float:
     return total / 2
 
 
+def brier_1x2(probs: tuple[float, float, float], outcome: str) -> float:
+    """Mean squared probability error across the three 1X2 outcomes."""
+    obs = [1.0 if o == outcome else 0.0 for o in OUTCOMES]
+    return sum((float(p) - float(o)) ** 2 for p, o in zip(probs, obs)) / len(OUTCOMES)
+
+
 def baseline_probs(df: pd.DataFrame) -> tuple[float, float, float]:
     """The 'no model' forecast: how often home wins, draws and away wins happened in the training data."""
     outcomes = [outcome_of(h, a) for h, a in zip(df["home_goals"], df["away_goals"])]
