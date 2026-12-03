@@ -469,12 +469,16 @@ def test_streamlit_dashboard_smoke():
         assert result.session_state["selected_match_id"] == selected_id
         assert not result.exception
         assert [item.label for item in result.tabs] == [
-            "Overview", "Goals", "Correct score", "Corners", "Form and H2H",
+            "Overview", "Goals", "Correct score", "Corners", "Form & H2H",
         ]
 
     tomorrow = next(item for item in result.button if item.label.startswith("Tomorrow"))
     tomorrow.click().run()
     assert result.session_state["match_date"] == datetime.now(timezone.utc).date() + timedelta(days=1)
+    assert not result.exception
+    results_button = next(item for item in result.button if item.label.endswith("Results"))
+    results_button.click().run()
+    assert result.session_state["page"] == "Results"
     assert not result.exception
 
 

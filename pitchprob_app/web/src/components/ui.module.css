@@ -244,6 +244,62 @@
 .resultLeagueHeading { display: flex; align-items: center; gap: 9px; min-height: 46px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 650; }
 .resultLeagueHeading img { width: 22px; height: 22px; object-fit: contain; }
 .resultLeagueHeading span:nth-child(2) { flex: 1; }
+.resultsHeading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 4px 0 24px; }
+.resultsTitleGroup { display: flex; align-items: center; gap: 13px; }
+.resultsTitleGroup > svg { flex: 0 0 34px; width: 34px; height: 34px; fill: var(--hit); }
+.resultsTitle { font-size: 25px; font-weight: 750; letter-spacing: -.04em; }
+.resultsTitleGroup p { margin-top: 2px; color: var(--muted); font-size: 13px; }
+.resultsPeriod { position: relative; z-index: 3; }
+.resultsPeriod summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-width: 168px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 13px; font-weight: 650; list-style: none; cursor: pointer; }
+.resultsPeriod summary::-webkit-details-marker { display: none; }
+.resultsPeriod summary svg { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.resultsPeriodMenu { position: absolute; top: calc(100% + 6px); right: 0; display: grid; min-width: 100%; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+.resultsPeriodMenu a { padding: 8px 10px; border-radius: 6px; color: var(--muted); font-size: 12px; text-decoration: none; white-space: nowrap; }
+.resultsPeriodMenu a:hover, .resultsPeriodMenu a[aria-current="true"] { background: var(--surface-2); color: var(--ink); }
+.resultsKpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
+.resultsKpi { display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 116px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.resultsKpi > svg { flex: 0 0 30px; width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
+.resultsKpi > div { display: grid; min-width: 0; }
+.resultsKpi > div > strong { font-size: 27px; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.resultsKpi > div > span { margin-top: 5px; color: var(--muted); font-size: 12px; }
+.resultsKpi > div > small { margin-top: 4px; font-size: 10px; font-weight: 650; }
+.resultsKpiTrophy { color: #f4c542; fill: #f4c542 !important; stroke: none !important; }
+.resultsKpiHit { color: var(--hit); fill: var(--hit) !important; }
+.resultsKpiHit path { stroke: var(--surface); }
+.resultsKpiMiss { color: var(--miss); stroke-width: 3 !important; }
+.resultsKpiTrend { color: var(--hit); }
+.resultsPositive { color: var(--hit); }
+.resultsNegative { color: var(--miss); }
+.resultsCharts { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr); gap: 16px; }
+.resultsChartPanel { min-width: 0; min-height: 330px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.resultsChartHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.resultsChartHeading h2, .resultsChartTitle { font-size: 15px; font-weight: 700; }
+.resultsChartTitle { margin-bottom: 15px; }
+.resultsLegend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 11px; }
+.resultsLegend > span { display: inline-flex; align-items: center; gap: 6px; }
+.resultsLegendDot, .resultsLegendMiss { display: inline-block; flex: 0 0 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--hit); }
+.resultsLegendTarget { display: inline-block; width: 18px; border-top: 2px dashed var(--muted); }
+.resultsLegendMiss { background: var(--miss); }
+.resultsTrendSvg { display: block; width: 100%; height: auto; overflow: visible; }
+.resultsTrendGrid { stroke: var(--line); stroke-width: 1; }
+.resultsTargetLine { stroke: var(--muted); stroke-dasharray: 6 5; stroke-width: 1.5; }
+.resultsTrendLine { fill: none; stroke: var(--hit); stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; }
+.resultsTrendPoint { fill: var(--surface); stroke: var(--hit); stroke-width: 2.5; }
+.resultsTrendLabel { fill: var(--muted); font-family: inherit; font-size: 11px; }
+.resultsLatestValue { fill: var(--ink); font-family: inherit; font-size: 12px; font-weight: 700; }
+.resultsBreakdown { display: grid; grid-template-columns: minmax(128px, 1fr) minmax(96px, .75fr); align-items: center; gap: 14px; min-height: 245px; }
+.resultsDonut { display: grid; place-items: center; width: min(100%, 178px); aspect-ratio: 1; padding: 16px; border-radius: 50%; }
+.resultsDonut > span { display: grid; align-content: center; justify-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--surface); }
+.resultsDonut strong { font-size: 23px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.resultsDonut small { color: var(--muted); font-size: 11px; }
+.resultsBreakdownLegend { display: grid; gap: 18px; }
+.resultsBreakdownLegend > div { display: flex; align-items: flex-start; gap: 9px; }
+.resultsBreakdownLegend > div > span { display: grid; gap: 3px; color: var(--muted); font-size: 12px; }
+.resultsBreakdownLegend strong { color: var(--ink); font-size: 12px; font-weight: 650; }
+.resultsMatchSection { margin-top: 30px; }
+.resultsMatchHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.resultsMatchHeading h2 { font-size: 17px; font-weight: 700; }
+.resultsMatchHeading span { color: var(--muted); font-size: 12px; }
 
 .tabs { display: flex; gap: 4px; overflow-x: auto; margin: 16px 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 .tab { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--muted); font-size: 13px; font-weight: 550; text-decoration: none; white-space: nowrap; }
@@ -286,8 +342,8 @@
 .formTeam { display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; padding: 0 12px; text-align: center; }
 .formTeam + .formTeam { border-left: 1px solid var(--line); }
 .formTeamName { overflow: hidden; max-width: 100%; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.formRow { display: flex; align-items: center; gap: 8px; }
-.formResult { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #64748b; color: #fff; font-size: 13px; font-weight: 700; }
+.formRow { display: flex; align-items: center; gap: 6px; max-width: 100%; }
+.formResult { display: grid; flex: 0 0 28px; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #64748b; color: #fff; font-size: 11px; font-weight: 700; }
 .formW { background: var(--hit); color: #fff; }
 .formL { background: var(--miss); color: #fff; }
 .formSequence { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
@@ -353,7 +409,6 @@
 .detailLeague { font-size: 14px; font-weight: 650; }
 .forecastResult { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
 .forecastValue { display: block; margin-top: 3px; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.formBlock { display: grid; align-content: start; gap: 9px; min-height: 80px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .statBar { display: grid; gap: 6px; margin: 14px 0; }
 .statBarLabel { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
 .statBarLabel strong { font-variant-numeric: tabular-nums; }
@@ -482,12 +537,28 @@
   .selectPaneLink { display: none; }
   .twoColumn { grid-template-columns: minmax(0, 1fr); }
   .formTeam { gap: 7px; padding: 0 8px; }
-  .formResult { width: 30px; height: 30px; font-size: 12px; }
-  .formRow { gap: 5px; }
+  .formResult { flex-basis: 24px; width: 24px; height: 24px; font-size: 10px; }
+  .formRow { gap: 4px; }
   .formStat { justify-content: flex-start; gap: 7px; min-height: 64px; padding: 8px 7px; }
   .formStat svg { flex-basis: 21px; width: 21px; height: 21px; }
   .formStat strong { font-size: 14px; }
   .formStatLabel { font-size: 10px; }
+  .resultsHeading { align-items: flex-start; }
+  .resultsTitleGroup { gap: 9px; }
+  .resultsTitleGroup > svg { flex-basis: 27px; width: 27px; height: 27px; }
+  .resultsTitle { font-size: 21px; }
+  .resultsTitleGroup p { max-width: 210px; font-size: 11px; }
+  .resultsPeriod summary { min-width: auto; min-height: 42px; gap: 8px; padding: 0 9px; font-size: 11px; }
+  .resultsKpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-bottom: 16px; }
+  .resultsKpi { gap: 9px; min-height: 92px; padding: 11px; border-radius: 12px; }
+  .resultsKpi > svg { flex-basis: 24px; width: 24px; height: 24px; }
+  .resultsKpi > div > strong { font-size: 22px; }
+  .resultsKpi > div > span { font-size: 10px; }
+  .resultsCharts { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .resultsChartPanel { min-height: 0; padding: 14px; border-radius: 12px; }
+  .resultsBreakdown { grid-template-columns: 150px minmax(0, 1fr); min-height: 190px; }
+  .resultsDonut { width: 140px; padding: 13px; }
+  .resultsDonut strong { font-size: 20px; }
   .panel { padding: 14px; }
   .detailHero { padding: 14px; }
   .h2hCard { grid-template-columns: 62px minmax(0, 1fr); padding: 10px 8px; }
