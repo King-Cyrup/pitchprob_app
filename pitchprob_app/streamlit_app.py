@@ -165,8 +165,8 @@ def _styles() -> None:
           .pp-form-team {{ display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; padding: 0 12px; text-align: center; }}
           .pp-form-team + .pp-form-team {{ border-left: 1px solid var(--line); }}
           .pp-form-team-name {{ overflow: hidden; max-width: 100%; color: var(--ink); font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }}
-          .pp-form-results {{ display: flex; align-items: center; gap: 8px; }}
-          .pp-form-result {{ display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #64748b; color: #fff; font-size: 13px; font-weight: 700; }}
+          .pp-form-results {{ display: flex; align-items: center; gap: 6px; max-width: 100%; }}
+          .pp-form-result {{ display: grid; flex: 0 0 28px; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #64748b; color: #fff; font-size: 11px; font-weight: 700; }}
           .pp-form-win {{ background: #15803d; }}
           .pp-form-loss {{ background: #dc2626; }}
           .pp-form-sequence {{ color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }}
@@ -185,6 +185,52 @@ def _styles() -> None:
           .pp-h2h-row time {{ color: var(--muted); font-size: 11px; }}
           .pp-h2h-teams {{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
           .pp-h2h-score {{ font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }}
+          .pp-results-title {{ display: flex; align-items: center; gap: 12px; }}
+          .pp-results-title svg {{ flex: 0 0 34px; width: 34px; height: 34px; fill: var(--hit); }}
+          .pp-results-title h1 {{ margin: 0; color: var(--ink); font-size: 24px; font-weight: 750; }}
+          .pp-results-title p {{ margin-top: 2px; color: var(--muted); font-size: 12px; }}
+          .pp-results-kpis {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 14px 0 18px; }}
+          .pp-results-kpi {{ display: flex; align-items: center; gap: 13px; min-width: 0; min-height: 112px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }}
+          .pp-results-kpi svg {{ flex: 0 0 30px; width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }}
+          .pp-results-kpi > div {{ display: grid; min-width: 0; }}
+          .pp-results-kpi strong {{ color: var(--ink); font-size: 25px; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.15; }}
+          .pp-results-kpi span {{ margin-top: 5px; color: var(--muted); font-size: 12px; }}
+          .pp-results-kpi small {{ margin-top: 4px; font-size: 10px; font-weight: 650; }}
+          .pp-results-trophy {{ color: #f4c542; fill: #f4c542 !important; stroke: none !important; }}
+          .pp-results-hit {{ color: var(--hit); fill: var(--hit) !important; }}
+          .pp-results-hit path {{ stroke: var(--surface); }}
+          .pp-results-miss {{ color: var(--miss); stroke-width: 3 !important; }}
+          .pp-results-trend-icon {{ color: var(--hit); }}
+          .pp-results-positive {{ color: var(--hit) !important; }}
+          .pp-results-negative {{ color: var(--miss) !important; }}
+          .pp-results-charts {{ display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr); gap: 16px; }}
+          .pp-results-panel {{ min-width: 0; min-height: 320px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }}
+          .pp-results-panel h3 {{ margin: 0; color: var(--ink); font-size: 15px; font-weight: 700; }}
+          .pp-results-chart-heading {{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }}
+          .pp-results-legend {{ display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 11px; }}
+          .pp-results-legend span {{ display: inline-flex; align-items: center; gap: 6px; }}
+          .pp-results-dot {{ display: inline-block; flex: 0 0 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--hit); }}
+          .pp-results-miss-dot {{ background: var(--miss); }}
+          .pp-results-target {{ display: inline-block; width: 18px; border-top: 2px dashed var(--muted); }}
+          .pp-results-svg {{ display: block; width: 100%; height: auto; overflow: visible; }}
+          .pp-results-grid {{ stroke: var(--line); stroke-width: 1; }}
+          .pp-results-target-line {{ stroke: var(--muted); stroke-dasharray: 6 5; stroke-width: 1.5; }}
+          .pp-results-line {{ fill: none; stroke: var(--hit); stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; }}
+          .pp-results-point {{ fill: var(--surface); stroke: var(--hit); stroke-width: 2.5; }}
+          .pp-results-axis-label {{ fill: var(--muted); font-family: inherit; font-size: 11px; }}
+          .pp-results-latest {{ fill: var(--ink); font-family: inherit; font-size: 12px; font-weight: 700; }}
+          .pp-results-breakdown {{ display: grid; grid-template-columns: minmax(128px, 1fr) minmax(96px, .75fr); align-items: center; gap: 14px; min-height: 245px; }}
+          .pp-results-donut {{ display: grid; place-items: center; width: min(100%, 178px); aspect-ratio: 1; padding: 16px; border-radius: 50%; }}
+          .pp-results-donut-inner {{ display: grid; align-content: center; justify-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--surface); }}
+          .pp-results-donut strong {{ color: var(--ink); font-size: 23px; font-weight: 750; font-variant-numeric: tabular-nums; }}
+          .pp-results-donut small {{ color: var(--muted); font-size: 11px; }}
+          .pp-results-breakdown-legend {{ display: grid; gap: 18px; }}
+          .pp-results-breakdown-legend > div {{ display: flex; align-items: flex-start; gap: 9px; }}
+          .pp-results-breakdown-legend > div > span {{ display: grid; gap: 3px; color: var(--muted); font-size: 12px; }}
+          .pp-results-breakdown-legend strong {{ color: var(--ink); font-size: 12px; font-weight: 650; }}
+          .pp-results-match-title {{ display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 28px 0 10px; }}
+          .pp-results-match-title h3 {{ color: var(--ink); font-size: 17px; font-weight: 700; }}
+          .pp-results-match-title span {{ color: var(--muted); font-size: 12px; }}
           .pp-muted {{ color: var(--muted); font-size: 12px; }}
           .pp-pick-right {{ color: var(--hit); font-weight: 650; }}
           .pp-pick-missed {{ color: var(--miss); font-weight: 650; }}
@@ -199,13 +245,27 @@ def _styles() -> None:
             .pp-header-copy {{ display: none; }}
             .pp-rail-note {{ display: none; }}
             .pp-form-team {{ gap: 7px; padding: 0 6px; }}
-            .pp-form-results {{ gap: 5px; }}
-            .pp-form-result {{ width: 30px; height: 30px; font-size: 12px; }}
+            .pp-form-results {{ gap: 4px; }}
+            .pp-form-result {{ flex-basis: 24px; width: 24px; height: 24px; font-size: 10px; }}
             .pp-form-stat {{ justify-content: flex-start; gap: 7px; min-height: 64px; padding: 8px 7px; }}
             .pp-form-stat svg {{ flex-basis: 21px; width: 21px; height: 21px; }}
             .pp-form-stat-value {{ font-size: 14px; }}
             .pp-form-stat-label {{ font-size: 10px; }}
             .pp-h2h-row {{ grid-template-columns: 62px minmax(0, 1fr) auto; gap: 7px; padding: 8px; font-size: 11px; }}
+            .pp-results-kpis {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }}
+            .pp-results-title {{ gap: 8px; }}
+            .pp-results-title svg {{ flex-basis: 27px; width: 27px; height: 27px; }}
+            .pp-results-title h1 {{ font-size: 21px; }}
+            .pp-results-title p {{ font-size: 11px; }}
+            .pp-results-kpi {{ gap: 9px; min-height: 90px; padding: 11px; border-radius: 12px; }}
+            .pp-results-kpi svg {{ flex-basis: 24px; width: 24px; height: 24px; }}
+            .pp-results-kpi strong {{ font-size: 21px; }}
+            .pp-results-kpi span {{ font-size: 10px; }}
+            .pp-results-charts {{ grid-template-columns: minmax(0, 1fr); gap: 10px; }}
+            .pp-results-panel {{ min-height: 0; padding: 14px; border-radius: 12px; }}
+            .pp-results-breakdown {{ grid-template-columns: 150px minmax(0, 1fr); min-height: 190px; }}
+            .pp-results-donut {{ width: 140px; padding: 13px; }}
+            .pp-results-donut strong {{ font-size: 20px; }}
           }}
         </style>
         """,
@@ -694,12 +754,151 @@ def _render_matches() -> None:
         _render_match_detail(selected)
 
 
+def _results_trend_svg(points: list[dict]) -> str:
+    if not points:
+        return '<p class="pp-muted">No graded matches in this period.</p>'
+
+    left, right, top, bottom = 48, 684, 24, 220
+    plot_height = bottom - top
+    coords = []
+    total = hits = 0
+    for index, point in enumerate(points):
+        total += point["n"]
+        hits += point["hits"]
+        x = (left + right) / 2 if len(points) == 1 else left + index / (len(points) - 1) * (right - left)
+        accuracy = hits / total if total else 0
+        coords.append((x, bottom - accuracy * plot_height, point["date"], accuracy))
+
+    line = " ".join(
+        f'{"M" if index == 0 else "L"}{x:.1f},{y:.1f}'
+        for index, (x, y, _, _) in enumerate(coords)
+    )
+    area = f"{line} L{coords[-1][0]:.1f},{bottom} L{coords[0][0]:.1f},{bottom} Z"
+    y_ticks = []
+    for value in (0, 0.25, 0.5, 0.75, 1):
+        y = bottom - value * plot_height
+        y_ticks.append(
+            f'<g><line class="pp-results-grid" x1="{left}" x2="{right}" y1="{y:.1f}" y2="{y:.1f}"/>'
+            f'<text class="pp-results-axis-label" x="{left - 8}" y="{y + 4:.1f}" text-anchor="end">{value:.0%}</text></g>'
+        )
+    indexes = sorted(set((0, round((len(coords) - 1) / 3), round((len(coords) - 1) * 2 / 3), len(coords) - 1)))
+    x_ticks = []
+    for index in indexes:
+        x, _, day, _ = coords[index]
+        label = f"{date.fromisoformat(day):%b} {date.fromisoformat(day).day}"
+        x_ticks.append(
+            f'<text class="pp-results-axis-label" x="{x:.1f}" y="{bottom + 25}" text-anchor="middle">{_safe(label)}</text>'
+        )
+    markers = "".join(
+        f'<circle class="pp-results-point" cx="{x:.1f}" cy="{y:.1f}" r="4"/>'
+        for x, y, _, _ in coords
+    )
+    target_y = bottom - 0.6 * plot_height
+    latest = coords[-1]
+    return (
+        '<svg class="pp-results-svg" viewBox="0 0 700 270" role="img" aria-label="Cumulative pick accuracy over time">'
+        '<defs><linearGradient id="pp-results-fill" x1="0" x2="0" y1="0" y2="1">'
+        '<stop offset="0%" stop-color="var(--hit)" stop-opacity=".22"/>'
+        '<stop offset="100%" stop-color="var(--hit)" stop-opacity="0"/></linearGradient></defs>'
+        f'{"".join(y_ticks)}'
+        f'<line class="pp-results-target-line" x1="{left}" x2="{right}" y1="{target_y:.1f}" y2="{target_y:.1f}"/>'
+        f'<path d="{area}" fill="url(#pp-results-fill)"/><path class="pp-results-line" d="{line}"/>'
+        f'{markers}{"".join(x_ticks)}'
+        f'<text class="pp-results-latest" x="{latest[0]:.1f}" y="{max(top + 10, latest[1] - 12):.1f}" text-anchor="end">{latest[3]:.1%}</text>'
+        '</svg>'
+    )
+
+
 def _render_results() -> None:
-    st.title("Results")
     days = load_result_days()
     if not days:
         st.info("No graded matches are available yet.")
         return
+
+    title_col, period_col = st.columns([1.7, 0.55], vertical_alignment="center")
+    title_col.markdown(
+        '<div class="pp-results-title"><svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M4 20V12h4v8H4Zm6 0V5h4v15h-4Zm6 0V9h4v11h-4Z"/></svg>'
+        '<div><h1>Results</h1><p>Match results and prediction performance.</p></div></div>',
+        unsafe_allow_html=True,
+    )
+    period = period_col.selectbox(
+        "Results window",
+        (7, 30, 90),
+        index=1,
+        format_func=lambda value: f"Last {value} Days",
+        label_visibility="collapsed",
+        key="results-period",
+    )
+
+    today = datetime.now(timezone.utc).date()
+    first_day = today - timedelta(days=period - 1)
+    previous_first_day = first_day - timedelta(days=period)
+    current_days = sorted(
+        (item for item in days if first_day.isoformat() <= item["date"] <= today.isoformat()),
+        key=lambda item: item["date"],
+    )
+    previous_days = [item for item in days if previous_first_day.isoformat() <= item["date"] < first_day.isoformat()]
+    current_n = sum(item["n"] for item in current_days)
+    current_hits = sum(item["hits"] for item in current_days)
+    previous_n = sum(item["n"] for item in previous_days)
+    previous_hits = sum(item["hits"] for item in previous_days)
+    accuracy = current_hits / current_n if current_n else 0
+    accuracy_change = (accuracy - previous_hits / previous_n) * 100 if previous_n else None
+    change_class = "pp-results-positive" if accuracy_change is None or accuracy_change >= 0 else "pp-results-negative"
+    change_text = (
+        "No previous sample" if accuracy_change is None
+        else f'{"↑ +" if accuracy_change >= 0 else "↓ "}{abs(accuracy_change):.1f}% vs previous'
+    )
+    accuracy_text = f"{accuracy:.1%}" if current_n else "—"
+    kpis = (
+        '<section class="pp-results-kpis" aria-label="Results summary">'
+        f'<article class="pp-results-kpi"><svg class="pp-results-trophy" viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M7 3h10v3h4v3a5 5 0 0 1-5 5h-.3A5 5 0 0 1 13 16v2h4v3H7v-3h4v-2a5 5 0 0 1-2.7-2H8a5 5 0 0 1-5-5V6h4V3Zm0 5H5v1a3 3 0 0 0 2.2 2.9A8 8 0 0 1 7 9V8Zm10 0v1a8 8 0 0 1-.2 2.9A3 3 0 0 0 19 9V8h-2Z"/></svg>'
+        f'<div><strong>{accuracy_text}</strong><span>Accuracy</span><small class="{change_class}">{change_text}</small></div></article>'
+        '<article class="pp-results-kpi"><svg class="pp-results-hit" viewBox="0 0 24 24" aria-hidden="true">'
+        '<circle cx="12" cy="12" r="10"/><path d="m7 12 3.2 3.2L17.5 8"/></svg>'
+        f'<div><strong>{current_hits}</strong><span>Correct Picks</span></div></article>'
+        '<article class="pp-results-kpi"><svg class="pp-results-miss" viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="m6 6 12 12M18 6 6 18"/></svg>'
+        f'<div><strong>{current_n - current_hits}</strong><span>Wrong Picks</span></div></article>'
+        '<article class="pp-results-kpi"><svg class="pp-results-trend-icon" viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M3 19V5m0 14h18M6 15l4-5 4 3 5-7m-4 0h4v4"/></svg>'
+        f'<div><strong>{current_n}</strong><span>Total Matches</span></div></article></section>'
+    )
+    st.markdown(kpis, unsafe_allow_html=True)
+
+    trend_col, breakdown_col = st.columns([1.85, 1], gap="medium")
+    with trend_col:
+        trend_points = [{"date": item["date"], "n": item["n"], "hits": item["hits"]} for item in current_days]
+        st.markdown(
+            '<section class="pp-results-panel"><div class="pp-results-chart-heading"><h3>Performance Trend</h3>'
+            '<div class="pp-results-legend"><span><i class="pp-results-dot"></i>Accuracy</span>'
+            '<span><i class="pp-results-target"></i>Target (60%)</span></div></div>'
+            f'{_results_trend_svg(trend_points)}</section>',
+            unsafe_allow_html=True,
+        )
+    with breakdown_col:
+        if current_n:
+            incorrect = current_n - current_hits
+            breakdown = (
+                f'<div class="pp-results-donut" style="background:conic-gradient(var(--hit) {accuracy:.4%}, var(--miss) 0)" '
+                f'role="img" aria-label="{current_hits} correct picks and {incorrect} incorrect picks">'
+                f'<span class="pp-results-donut-inner"><strong>{accuracy:.1%}</strong><small>Accuracy</small></span></div>'
+                '<div class="pp-results-breakdown-legend">'
+                f'<div><i class="pp-results-dot"></i><span>Correct<strong>{accuracy:.1%}</strong></span></div>'
+                f'<div><i class="pp-results-dot pp-results-miss-dot"></i><span>Incorrect<strong>{1 - accuracy:.1%}</strong></span></div>'
+                '</div>'
+            )
+            breakdown_content = f'<div class="pp-results-breakdown">{breakdown}</div>'
+        else:
+            breakdown_content = '<p class="pp-muted">No graded matches in this period.</p>'
+        st.markdown(
+            f'<section class="pp-results-panel"><h3>Prediction Breakdown</h3>{breakdown_content}</section>',
+            unsafe_allow_html=True,
+        )
+
+    st.markdown('<div class="pp-results-match-title"><h3>Match results</h3></div>', unsafe_allow_html=True)
     day_options = [item["date"] for item in days]
     default_day = st.session_state.results_date if st.session_state.results_date in day_options else day_options[0]
     result_day = st.selectbox(
@@ -711,16 +910,9 @@ def _render_results() -> None:
     )
     st.session_state.results_date = result_day
     results = load_results(result_day)
-    summary = results["summary"]
-    if summary["n"] == 0:
+    if results["summary"]["n"] == 0:
         st.info("No graded matches for this day. Choose another day to review results.")
         return
-    hit_rate = summary["accuracy"] or 0
-    metrics = st.columns(3)
-    metrics[0].metric("Correct picks", f"{summary['hits']} / {summary['n']}")
-    metrics[1].metric("Pick accuracy", f"{hit_rate:.0%}")
-    metrics[2].metric("Date", date.fromisoformat(result_day).strftime("%d %b %Y"))
-    st.progress(hit_rate, text="Most likely outcomes correctly predicted")
     for league in results["leagues"]:
         with st.expander(f"{league['name']} · {len(league['matches'])} matches", expanded=True):
             for match in league["matches"]:
