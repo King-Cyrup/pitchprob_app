@@ -109,6 +109,8 @@ export type MatchContext = {
   season_ppg_home: number | null;
   season_ppg_away: number | null;
   league_gpm: number | null;
+  avg_goals_home: number | null;
+  avg_goals_away: number | null;
 };
 
 /** The shape returned by GET /api/matches/{id}. */

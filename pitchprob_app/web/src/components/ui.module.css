@@ -279,10 +279,26 @@
 .dataTable td:last-child, .dataTable th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .scorePills { display: flex; flex-wrap: wrap; gap: 6px; }
 .scorePill { padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.formRow { display: flex; align-items: center; gap: 6px; }
-.formResult { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 50%; color: var(--ink); font-size: 11px; font-weight: 650; }
-.formW { color: var(--hit); }
-.formL { color: var(--miss); }
+.formPanel { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.formPanelTitle { display: flex; align-items: center; gap: 9px; padding: 14px 16px 0; font-size: 15px; font-weight: 700; }
+.formPanelTitle svg { width: 20px; height: 20px; fill: var(--accent); }
+.formTeams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0 16px; }
+.formTeam { display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; padding: 0 12px; text-align: center; }
+.formTeam + .formTeam { border-left: 1px solid var(--line); }
+.formTeamName { overflow: hidden; max-width: 100%; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.formRow { display: flex; align-items: center; gap: 8px; }
+.formResult { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #64748b; color: #fff; font-size: 13px; font-weight: 700; }
+.formW { background: var(--hit); color: #fff; }
+.formL { background: var(--miss); color: #fff; }
+.formSequence { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.formStats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; border-top: 1px solid var(--line); background: var(--surface-2); }
+.formStat { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; min-height: 72px; padding: 10px 12px; }
+.formStat + .formStat { border-left: 1px solid var(--line); }
+.formStat svg { flex: 0 0 27px; width: 27px; height: 27px; color: var(--accent); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.formStat:first-child svg { fill: var(--accent); stroke: none; }
+.formStat > span { display: grid; gap: 1px; min-width: 0; }
+.formStatLabel { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.formStat strong { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .muted { color: var(--muted); }
 .footer { max-width: 1200px; margin: 34px auto 0; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 .pageGrid { max-width: 1200px; margin: 0 auto; }
@@ -465,6 +481,13 @@
   .expanded { padding-left: 55px; }
   .selectPaneLink { display: none; }
   .twoColumn { grid-template-columns: minmax(0, 1fr); }
+  .formTeam { gap: 7px; padding: 0 8px; }
+  .formResult { width: 30px; height: 30px; font-size: 12px; }
+  .formRow { gap: 5px; }
+  .formStat { justify-content: flex-start; gap: 7px; min-height: 64px; padding: 8px 7px; }
+  .formStat svg { flex-basis: 21px; width: 21px; height: 21px; }
+  .formStat strong { font-size: 14px; }
+  .formStatLabel { font-size: 10px; }
   .panel { padding: 14px; }
   .detailHero { padding: 14px; }
   .h2hCard { grid-template-columns: 62px minmax(0, 1fr); padding: 10px 8px; }

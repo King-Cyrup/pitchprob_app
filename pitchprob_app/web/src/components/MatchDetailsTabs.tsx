@@ -11,7 +11,7 @@ export const DETAIL_TABS = [
   { id: "goals", label: "Goals" },
   { id: "correct-score", label: "Correct score" },
   { id: "corners", label: "Corners" },
-  { id: "form", label: "Form and H2H" },
+  { id: "form", label: "Form & H2H" },
 ] as const;
 
 export type DetailTabId = (typeof DETAIL_TABS)[number]["id"];
@@ -169,22 +169,26 @@ function ScoreGrid({ match }: { match: MatchDetails }) {
   );
 }
 
-function FormPills({ label, form }: { label: string; form: string[] }) {
+function TeamForm({ label, form }: { label: string; form: string[] }) {
   return (
-    <div className={styles.formBlock}>
-      <span className={styles.statLabel}>{label} — last five</span>
+    <div className={styles.formTeam}>
+      <h3 className={styles.formTeamName}>{label}</h3>
       {form.length ? (
-        <div className={styles.formRow} aria-label={`${label} recent form`}>
-          {form.map((result, index) => (
-            <span
-              key={`${result}-${index}`}
-              className={`${styles.formResult} ${result === "W" ? styles.formW : result === "L" ? styles.formL : ""}`}
-              title={result === "W" ? "Win" : result === "L" ? "Loss" : "Draw"}
-            >
-              {result}
-            </span>
-          ))}
-        </div>
+        <>
+          <div className={styles.formRow} role="img" aria-label={`${label} recent form: ${form.join(", ")}`}>
+            {form.map((result, index) => (
+              <span
+                key={`${result}-${index}`}
+                className={`${styles.formResult} ${result === "W" ? styles.formW : result === "L" ? styles.formL : ""}`}
+                title={result === "W" ? "Win" : result === "L" ? "Loss" : "Draw"}
+                aria-hidden="true"
+              >
+                {result}
+              </span>
+            ))}
+          </div>
+          <p className={styles.formSequence}>{form.join("-")}</p>
+        </>
       ) : <p className={styles.muted}>No recent results on record.</p>}
     </div>
   );
@@ -591,23 +595,43 @@ export default function MatchDetailsTabs({
 
       {tab === "form" && (
         <section className={styles.section} aria-labelledby="form-heading">
-          <h2 className={styles.sectionTitle} id="form-heading">Form and H2H</h2>
-          <div className={styles.twoColumn}>
-            <FormPills label={match.home.name} form={match.context.form_home} />
-            <FormPills label={match.away.name} form={match.context.form_away} />
-          </div>
-          <div className={styles.statGrid}>
-            <div className={styles.stat}>
-              <span className={styles.statLabel}>{match.home.name} points per match</span>
-              <strong className={styles.statValue}>{number(match.context.season_ppg_home)}</strong>
+          <h2 className={styles.sectionTitle} id="form-heading">Form &amp; H2H</h2>
+          <div className={styles.formPanel}>
+            <h3 className={styles.formPanelTitle}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 19V11h4v8H4Zm6 0V5h4v14h-4Zm6 0v-6h4v6h-4Z" />
+              </svg>
+              Team form
+            </h3>
+            <div className={styles.formTeams}>
+              <TeamForm label={match.home.name} form={match.context.form_home} />
+              <TeamForm label={match.away.name} form={match.context.form_away} />
             </div>
-            <div className={styles.stat}>
-              <span className={styles.statLabel}>{match.away.name} points per match</span>
-              <strong className={styles.statValue}>{number(match.context.season_ppg_away)}</strong>
-            </div>
-            <div className={styles.stat}>
-              <span className={styles.statLabel}>Goals per match</span>
-              <strong className={styles.statValue}>{number(match.context.league_gpm)}</strong>
+            <div className={styles.formStats}>
+              <div className={styles.formStat}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 19V11h4v8H4Zm6 0V5h4v14h-4Zm6 0v-6h4v6h-4Z" />
+                </svg>
+                <span><span className={styles.formStatLabel}>Avg Goals</span>
+                  <strong>{number(match.context.avg_goals_home, 1)} / {number(match.context.avg_goals_away, 1)}</strong></span>
+              </div>
+              <div className={styles.formStat}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="m8 9 2-2 2 2-1 3-3-1-1-2Zm7-2 2 2-1 3-3-1 1-3 1-1Zm-5 8 3-1 2 2-2 2-3-1v-2Z" />
+                </svg>
+                <span><span className={styles.formStatLabel}>BTTS</span>
+                  <strong>{percent(forecast?.p_btts)}</strong></span>
+              </div>
+              <div className={styles.formStat}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <circle cx="12" cy="12" r="5" />
+                  <path d="m12 12 7-7m-3 0h3v3" />
+                </svg>
+                <span><span className={styles.formStatLabel}>Over 2.5</span>
+                  <strong>{percent(forecast?.p_over25)}</strong></span>
+              </div>
             </div>
           </div>
 

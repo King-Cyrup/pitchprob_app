@@ -158,6 +158,33 @@ def _styles() -> None:
           .pp-detail-stat-label {{ color: var(--muted); font-size: 11px; }}
           .pp-detail-stat-value {{ margin-top: 4px; color: var(--ink); font-size: 20px; font-weight: 650; }}
           .pp-score {{ color: var(--ink); font-size: 24px; font-weight: 750; font-variant-numeric: tabular-nums; text-align: center; }}
+          .pp-form-panel {{ overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }}
+          .pp-form-heading {{ display: flex; align-items: center; gap: 9px; padding: 14px 16px 0; color: var(--ink); font-size: 15px; font-weight: 700; }}
+          .pp-form-heading svg {{ width: 20px; height: 20px; fill: var(--accent); }}
+          .pp-form-teams {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0 16px; }}
+          .pp-form-team {{ display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; padding: 0 12px; text-align: center; }}
+          .pp-form-team + .pp-form-team {{ border-left: 1px solid var(--line); }}
+          .pp-form-team-name {{ overflow: hidden; max-width: 100%; color: var(--ink); font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }}
+          .pp-form-results {{ display: flex; align-items: center; gap: 8px; }}
+          .pp-form-result {{ display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #64748b; color: #fff; font-size: 13px; font-weight: 700; }}
+          .pp-form-win {{ background: #15803d; }}
+          .pp-form-loss {{ background: #dc2626; }}
+          .pp-form-sequence {{ color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }}
+          .pp-form-empty {{ color: var(--muted); font-size: 12px; }}
+          .pp-form-stats {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; border-top: 1px solid var(--line); background: var(--surface-2); }}
+          .pp-form-stat {{ display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; min-height: 72px; padding: 10px 12px; }}
+          .pp-form-stat + .pp-form-stat {{ border-left: 1px solid var(--line); }}
+          .pp-form-stat svg {{ flex: 0 0 27px; width: 27px; height: 27px; color: var(--accent); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }}
+          .pp-form-stat:first-child svg {{ fill: var(--accent); stroke: none; }}
+          .pp-form-stat-copy {{ display: grid; gap: 1px; min-width: 0; }}
+          .pp-form-stat-label {{ overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }}
+          .pp-form-stat-value {{ color: var(--ink); font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }}
+          .pp-h2h-title {{ margin: 22px 0 10px; color: var(--ink); font-size: 14px; font-weight: 650; }}
+          .pp-h2h-list {{ display: grid; gap: 8px; }}
+          .pp-h2h-row {{ display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 12px; }}
+          .pp-h2h-row time {{ color: var(--muted); font-size: 11px; }}
+          .pp-h2h-teams {{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+          .pp-h2h-score {{ font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }}
           .pp-muted {{ color: var(--muted); font-size: 12px; }}
           .pp-pick-right {{ color: var(--hit); font-weight: 650; }}
           .pp-pick-missed {{ color: var(--miss); font-weight: 650; }}
@@ -171,6 +198,14 @@ def _styles() -> None:
             [data-testid="stMainBlockContainer"] {{ padding: 16px 16px 32px; }}
             .pp-header-copy {{ display: none; }}
             .pp-rail-note {{ display: none; }}
+            .pp-form-team {{ gap: 7px; padding: 0 6px; }}
+            .pp-form-results {{ gap: 5px; }}
+            .pp-form-result {{ width: 30px; height: 30px; font-size: 12px; }}
+            .pp-form-stat {{ justify-content: flex-start; gap: 7px; min-height: 64px; padding: 8px 7px; }}
+            .pp-form-stat svg {{ flex-basis: 21px; width: 21px; height: 21px; }}
+            .pp-form-stat-value {{ font-size: 14px; }}
+            .pp-form-stat-label {{ font-size: 10px; }}
+            .pp-h2h-row {{ grid-template-columns: 62px minmax(0, 1fr) auto; gap: 7px; padding: 8px; font-size: 11px; }}
           }}
         </style>
         """,
@@ -184,6 +219,24 @@ def _safe(value: str | None) -> str:
 
 def _number(value: float | int | None, digits: int = 2) -> str:
     return f"{value:.{digits}f}" if value is not None else "—"
+
+
+def _form_team_markup(name: str, form: list[str]) -> str:
+    if not form:
+        return (
+            f'<div class="pp-form-team"><strong class="pp-form-team-name">{_safe(name)}</strong>'
+            '<span class="pp-form-empty">No recent results on record.</span></div>'
+        )
+    results = "".join(
+        f'<span class="pp-form-result {"pp-form-win" if result == "W" else "pp-form-loss" if result == "L" else ""}" '
+        f'title="{"Win" if result == "W" else "Loss" if result == "L" else "Draw"}">{_safe(result)}</span>'
+        for result in form
+    )
+    return (
+        f'<div class="pp-form-team"><strong class="pp-form-team-name">{_safe(name)}</strong>'
+        f'<div class="pp-form-results" role="img" aria-label="{_safe(name)} recent form: {_safe(", ".join(form))}">'
+        f'{results}</div><span class="pp-form-sequence">{_safe("-".join(form))}</span></div>'
+    )
 
 
 def _badge(name: str, crest: str | None, large: bool = False) -> str:
@@ -386,6 +439,52 @@ def _render_validation(details: dict, market: str) -> None:
     st.caption(f"Validation: {status} · {validation.get('n', 0)} matches")
 
 
+def _render_form_and_h2h(details: dict, home: dict, away: dict) -> None:
+    context = details["context"]
+    forecast = details.get("forecast") or {}
+    avg_goals = (
+        f"{_number(context.get('avg_goals_home'), 1)} / "
+        f"{_number(context.get('avg_goals_away'), 1)}"
+    )
+    btts = f"{forecast['p_btts']:.0%}" if forecast.get("p_btts") is not None else "—"
+    over25 = f"{forecast['p_over25']:.0%}" if forecast.get("p_over25") is not None else "—"
+    form_panel = (
+        '<section class="pp-form-panel" aria-label="Recent form and match stats">'
+        '<h3 class="pp-form-heading"><svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M4 19V11h4v8H4Zm6 0V5h4v14h-4Zm6 0v-6h4v6h-4Z"/></svg>Team form</h3>'
+        '<div class="pp-form-teams">'
+        f'{_form_team_markup(home["name"], context["form_home"])}'
+        f'{_form_team_markup(away["name"], context["form_away"])}'
+        '</div><div class="pp-form-stats">'
+        '<div class="pp-form-stat"><svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M4 19V11h4v8H4Zm6 0V5h4v14h-4Zm6 0v-6h4v6h-4Z"/></svg>'
+        f'<span class="pp-form-stat-copy"><span class="pp-form-stat-label">Avg Goals</span><strong class="pp-form-stat-value">{avg_goals}</strong></span></div>'
+        '<div class="pp-form-stat"><svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<circle cx="12" cy="12" r="9"/><path d="m8 9 2-2 2 2-1 3-3-1-1-2Zm7-2 2 2-1 3-3-1 1-3 1-1Zm-5 8 3-1 2 2-2 2-3-1v-2Z"/></svg>'
+        f'<span class="pp-form-stat-copy"><span class="pp-form-stat-label">BTTS</span><strong class="pp-form-stat-value">{btts}</strong></span></div>'
+        '<div class="pp-form-stat"><svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>'
+        '<path d="m12 12 7-7m-3 0h3v3"/></svg>'
+        f'<span class="pp-form-stat-copy"><span class="pp-form-stat-label">Over 2.5</span><strong class="pp-form-stat-value">{over25}</strong></span></div>'
+        '</div></section>'
+    )
+    st.markdown(form_panel, unsafe_allow_html=True)
+    st.markdown('<h3 class="pp-h2h-title">Head-to-head</h3>', unsafe_allow_html=True)
+    meetings = context["h2h"]
+    if not meetings:
+        st.caption("No previous meetings on record.")
+        return
+    meeting_rows = []
+    for meeting in meetings:
+        day = date.fromisoformat(meeting["date"]).strftime("%d %b %Y")
+        meeting_rows.append(
+            f'<div class="pp-h2h-row"><time datetime="{_safe(meeting["date"])}">{day}</time>'
+            f'<span class="pp-h2h-teams">{_safe(meeting["home"])} v {_safe(meeting["away"])}</span>'
+            f'<strong class="pp-h2h-score">{_safe(meeting["score"])}</strong></div>'
+        )
+    st.markdown(f'<div class="pp-h2h-list">{"".join(meeting_rows)}</div>', unsafe_allow_html=True)
+
+
 def _render_match_detail(match: dict | None) -> None:
     with st.container(border=True):
         st.subheader("Match details")
@@ -453,7 +552,7 @@ def _render_match_detail(match: dict | None) -> None:
                 st.caption(f"{flag['type'].replace('_', ' ').title()} in {flag['days']} days")
 
         overview, goals_tab, correct_score_tab, corners_tab, form_tab = st.tabs(
-            ["Overview", "Goals", "Correct score", "Corners", "Form and H2H"]
+            ["Overview", "Goals", "Correct score", "Corners", "Form & H2H"]
         )
         with overview:
             if not forecast:
@@ -539,23 +638,7 @@ def _render_match_detail(match: dict | None) -> None:
                             )
                 _render_validation(details, "corners_total")
         with form_tab:
-            context = details["context"]
-            form_cols = st.columns(2)
-            form_cols[0].markdown(f"**{_safe(home['name'])} — last five**")
-            form_cols[0].write(" · ".join(context["form_home"]) or "No recent results on record.")
-            form_cols[1].markdown(f"**{_safe(away['name'])} — last five**")
-            form_cols[1].write(" · ".join(context["form_away"]) or "No recent results on record.")
-            st.markdown("**Season and league context**")
-            context_cols = st.columns(3)
-            context_cols[0].metric(f"{home['name']} points per match", f"{context['season_ppg_home']:.2f}" if context["season_ppg_home"] is not None else "—")
-            context_cols[1].metric(f"{away['name']} points per match", f"{context['season_ppg_away']:.2f}" if context["season_ppg_away"] is not None else "—")
-            context_cols[2].metric("League goals per match", f"{context['league_gpm']:.2f}" if context["league_gpm"] is not None else "—")
-            st.markdown("**Head-to-head**")
-            if context["h2h"]:
-                for meeting in context["h2h"]:
-                    st.write(f"{meeting['date']} · {meeting['home']} **{meeting['score']}** {meeting['away']}")
-            else:
-                st.caption("No previous meetings on record.")
+            _render_form_and_h2h(details, home, away)
 
 
 def _render_matches() -> None:

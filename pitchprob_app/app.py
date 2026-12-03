@@ -298,7 +298,8 @@ def _match_context(conn, league: str, home: str, away: str, before_date: str) ->
     separate intl_matches table.
     """
     context = {"form_home": [], "form_away": [], "h2h": [], "season_ppg_home": None,
-               "season_ppg_away": None, "league_gpm": None}
+               "season_ppg_away": None, "league_gpm": None, "avg_goals_home": None,
+               "avg_goals_away": None}
     if not home or not away:
         return context
 
@@ -344,6 +345,7 @@ def _match_context(conn, league: str, home: str, away: str, before_date: str) ->
         ).fetchall()
 
     forms: dict[str, list[str]] = {home: [], away: []}
+    goals_scored: dict[str, list[int]] = {home: [], away: []}
     meetings: list[dict] = []
     for row in rows:
         match = dict(row)
@@ -354,6 +356,7 @@ def _match_context(conn, league: str, home: str, away: str, before_date: str) ->
             form = forms.get(team)
             if form is not None and len(form) < 5:
                 form.append("W" if goals_for > goals_against else "L" if goals_for < goals_against else "D")
+                goals_scored[team].append(goals_for)
 
     for row in meeting_rows:
         match = dict(row)
@@ -367,6 +370,10 @@ def _match_context(conn, league: str, home: str, away: str, before_date: str) ->
 
     context["form_home"] = forms.get(home, [])
     context["form_away"] = forms.get(away, [])
+    for team, key in ((home, "avg_goals_home"), (away, "avg_goals_away")):
+        recent_goals = goals_scored[team]
+        if recent_goals:
+            context[key] = round(sum(recent_goals) / len(recent_goals), 2)
     context["h2h"] = meetings
 
     # points per match and goals per match for the current season (club leagues only)

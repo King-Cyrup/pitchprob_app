@@ -227,6 +227,8 @@ def test_match_context_counts_form_and_meetings(env, monkeypatch):
 
     assert context["form_home"] == ["D", "L", "W"]  # newest first
     assert context["form_away"] == ["D", "W"]
+    assert context["avg_goals_home"] == pytest.approx(1.0)
+    assert context["avg_goals_away"] == pytest.approx(1.0)
     # only the two Arsenal v Chelsea meetings count as head-to-head
     assert len(context["h2h"]) == 2
     assert context["h2h"][0]["score"] == "1-1"
