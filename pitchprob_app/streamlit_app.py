@@ -75,7 +75,9 @@ def _styles() -> None:
           :root {{ color-scheme: {theme}; {colors} --hit: #4cc38a; --miss: #ff7b72; }}
           * {{ box-sizing: border-box; }}
           .stApp, [data-testid="stAppViewContainer"] {{ background: var(--bg); color: var(--ink); }}
-          [data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stStatusWidget"], footer {{ display: none; }}
+          [data-testid="stHeader"] {{ background: transparent; }}
+          [data-testid="stToolbarActions"], [data-testid="stAppDeployButton"], [data-testid="stMainMenu"],
+          [data-testid="stStatusWidget"], footer {{ display: none; }}
           [data-testid="stMain"] {{ padding-top: 0; }}
           [data-testid="stMainBlockContainer"] {{ max-width: none; padding: 24px 36px 48px; }}
           [data-testid="stSidebar"] {{ min-width: 264px; max-width: 264px; background: var(--surface); border-right: 1px solid var(--line); }}
@@ -128,8 +130,13 @@ def _styles() -> None:
           .st-key-matches-gap {{ min-height: 40px; }}
           [class*="st-key-nav-"] div[data-testid="stButton"] > button {{ justify-content: flex-start; min-height: 58px; border-color: transparent; background: transparent; text-align: left; }}
           [class*="st-key-nav-"] div[data-testid="stButton"] > button[kind="primary"] {{ border-color: transparent; background: var(--accent-soft); color: var(--accent); }}
-          [class*="st-key-match-row-"] {{ padding: 10px 0; border-bottom: 1px solid var(--line); }}
-          [class*="st-key-match-row-"] div[data-testid="stButton"] > button {{ min-height: 36px; border-radius: 8px; }}
+          [class*="st-key-match-row-"] {{ position: relative; isolation: isolate; min-height: 82px; padding: 10px 0; border-bottom: 1px solid var(--line); }}
+          [class*="st-key-match-row-"] [class*="st-key-select-match-"] {{ position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; }}
+          [class*="st-key-match-row-"] [data-testid="stButton"] {{ width: 100%; height: 100%; margin: 0; }}
+          [class*="st-key-match-row-"] [data-testid="stButton"] button {{ position: absolute; inset: 0; width: 100%; height: 100%; min-height: 100%; border: 0; border-radius: 8px; background: transparent; color: transparent; opacity: 0; cursor: pointer; }}
+          [class*="st-key-match-row-"]:has(button[kind="primary"]) {{ background: var(--accent-soft); }}
+          [class*="st-key-match-row-"]:hover {{ background: var(--surface-2); }}
+          .pp-row-arrow {{ color: var(--muted); font-size: 15px; text-align: center; }}
           .pp-match-heading {{ margin: 22px 0 12px; }}
           .pp-empty {{ padding: 24px 0; }}
           .pp-empty strong {{ display: block; color: var(--ink); font-size: 15px; font-weight: 650; }}
@@ -146,6 +153,10 @@ def _styles() -> None:
           .pp-prob-track span.pp-segment-pick {{ background: var(--accent); }}
           .pp-detail-team {{ display: grid; justify-items: center; gap: 8px; color: var(--ink); font-weight: 650; text-align: center; }}
           .pp-detail-team .pp-badge {{ width: 44px; height: 44px; }}
+          [class*="st-key-match-detail-hero"] {{ margin: 12px 0 18px; padding: 18px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }}
+          .pp-detail-explanation {{ margin: 18px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }}
+          .pp-detail-stat-label {{ color: var(--muted); font-size: 11px; }}
+          .pp-detail-stat-value {{ margin-top: 4px; color: var(--ink); font-size: 20px; font-weight: 650; }}
           .pp-score {{ color: var(--ink); font-size: 24px; font-weight: 750; font-variant-numeric: tabular-nums; text-align: center; }}
           .pp-muted {{ color: var(--muted); font-size: 12px; }}
           .pp-pick-right {{ color: var(--hit); font-weight: 650; }}
@@ -169,6 +180,10 @@ def _styles() -> None:
 
 def _safe(value: str | None) -> str:
     return html.escape(value or "", quote=True)
+
+
+def _number(value: float | int | None, digits: int = 2) -> str:
+    return f"{value:.{digits}f}" if value is not None else "—"
 
 
 def _badge(name: str, crest: str | None, large: bool = False) -> str:
@@ -302,7 +317,7 @@ def _render_league_filter(fixtures: list[dict]) -> None:
         (code, league["name"], counts.get(code, 0), league.get("emblem_url"))
         for code, league in LEAGUES.items()
     )
-    columns = st.columns([0.55, 1.35, 1, 1.05, 1.2, 0.9, 1.55])
+    columns = st.columns([0.55, 1.12, 0.82, 0.95, 1.05, 0.82, 1.32, 1.45])
     for (code, name, count, emblem_url), column in zip(choices, columns):
         with column:
             with st.container(key=f"league-chip-{code}"):
@@ -333,7 +348,16 @@ def _render_league_filter(fixtures: list[dict]) -> None:
 def _render_match_row(match: dict) -> None:
     kickoff = datetime.fromisoformat(match["kickoff_utc"].replace("Z", "+00:00"))
     with st.container(key=f"match-row-{match['id']}"):
-        time_col, teams_col, probs_col, select_col = st.columns([0.78, 1.65, 1.35, 0.5], vertical_alignment="center")
+        forecast = match.get("forecast")
+        is_selected = st.session_state.selected_match_id == match["id"]
+        st.button(
+            f"Show {match['home']} versus {match['away']} match details",
+            key=f"select-match-{match['id']}",
+            type="primary" if is_selected else "secondary",
+            help="Show match details",
+            on_click=lambda selected=match["id"]: setattr(st.session_state, "selected_match_id", selected),
+        )
+        time_col, teams_col, probs_col, arrow_col = st.columns([0.78, 1.65, 1.35, 0.2], vertical_alignment="center")
         time_col.markdown(
             f'<div><strong>{kickoff:%H:%M}</strong><br><span class="pp-muted">{kickoff:%b} {kickoff.day}</span></div>',
             unsafe_allow_html=True,
@@ -346,14 +370,20 @@ def _render_match_row(match: dict) -> None:
             unsafe_allow_html=True,
         )
         with probs_col:
-            _probability_bar(match["forecast"])
-        select_col.button(
-            "›",
-            key=f"select-match-arrow-{match['id']}",
-            help="Show match details in the panel",
-            type="tertiary",
-            on_click=lambda selected=match["id"]: setattr(st.session_state, "selected_match_id", selected),
+            _probability_bar(forecast)
+        arrow_col.markdown(
+            '<div class="pp-row-arrow" aria-hidden="true">›</div>',
+            unsafe_allow_html=True,
         )
+
+
+def _render_validation(details: dict, market: str) -> None:
+    validation = details.get("validation", {}).get(market)
+    if not validation:
+        st.caption("Model validation data is not available yet.")
+        return
+    status = validation.get("status", "unavailable").replace("_", " ").title()
+    st.caption(f"Validation: {status} · {validation.get('n', 0)} matches")
 
 
 def _render_match_detail(match: dict | None) -> None:
@@ -363,82 +393,167 @@ def _render_match_detail(match: dict | None) -> None:
             st.caption("Select a fixture to see its match details here.")
             return
         details = load_match_details(match["id"])
-        # New API returns home/away as {name, badge_url} and the details without
-        # the legacy extras.context; map the two shapes so the legacy renderer works.
-        detail = details
-        if isinstance(detail.get("home"), dict):
-            match["home"] = detail["home"].get("name", match["home"])
-            match["home_crest"] = detail["home"].get("badge_url") or match.get("home_crest")
-            match["away"] = detail["away"].get("name", match["away"])
-            match["away_crest"] = detail["away"].get("badge_url") or match.get("away_crest")
-        match["league_name"] = detail.get("league_name") or (detail.get("competition") or {}).get("name")
-        extras = detail.get("extras") if isinstance(detail, dict) else None
-        context = extras.get("context") if isinstance(extras, dict) else None
-        if context is None:
-            context = {
-                "form_home": [], "form_away": [], "h2h": [],
-                "season_ppg_home": None, "season_ppg_away": None, "league_gpm": None,
-            }
-        kickoff = datetime.fromisoformat(match["kickoff_utc"].replace("Z", "+00:00"))
-        st.caption(f"{match['league_name']} · {kickoff:%a %d %b, %H:%M} UTC")
-        home, middle, away = st.columns([1, 0.45, 1], vertical_alignment="center")
-        home.markdown(
-            f'<div class="pp-detail-team">{_badge(match["home"], match["home_crest"], True)}'
-            f'<span>{_safe(match["home"])}</span></div>',
-            unsafe_allow_html=True,
+        competition = details["competition"]
+        home, away = details["home"], details["away"]
+        kickoff = datetime.fromisoformat(details["kickoff_utc"].replace("Z", "+00:00"))
+        stage = competition.get("stage")
+        stage_label = f" · {stage}" if stage else ""
+        st.markdown(
+            f"**{_safe(competition['name'])}{_safe(stage_label)}**  \n"
+            f"{kickoff:%a %d %b, %H:%M} UTC"
         )
-        score = match["result"]
-        middle.markdown(
-            f'<div class="pp-score">{score["home_goals"]}–{score["away_goals"]}</div>'
-            if score else '<div class="pp-muted" style="text-align:center">vs</div>',
-            unsafe_allow_html=True,
-        )
-        away.markdown(
-            f'<div class="pp-detail-team">{_badge(match["away"], match["away_crest"], True)}'
-            f'<span>{_safe(match["away"])}</span></div>',
-            unsafe_allow_html=True,
-        )
-        forecast = match["forecast"]
-        if forecast:
-            st.markdown("#### Outcome probabilities")
-            _probability_bar(forecast)
-            st.caption(
-                f"Expected goals: {forecast['xg_home']:.2f} – {forecast['xg_away']:.2f} · "
-                f"Over 2.5: {forecast['p_over25']:.0%} · BTTS: {forecast['p_btts']:.0%}"
-            )
-        elif match.get("note"):
-            st.info(match["note"])
+        if details.get("neutral"):
+            st.caption("Neutral venue")
 
-        overview, markets, form = st.tabs(["Overview", "Markets", "Form and H2H"])
-        with overview:
-            if forecast:
-                metrics = st.columns(2)
-                metrics[0].metric(f"{match['home']} expected goals", f"{forecast['xg_home']:.2f}")
-                metrics[1].metric(f"{match['away']} expected goals", f"{forecast['xg_away']:.2f}")
-                metrics[0].metric("Over 2.5 goals", f"{forecast['p_over25']:.0%}")
-                metrics[1].metric("Both teams to score", f"{forecast['p_btts']:.0%}")
-            else:
-                st.caption(match.get("note") or "Forecast not available for this match.")
-        with markets:
-            if forecast:
-                st.metric("Over 2.5 goals", f"{forecast['p_over25']:.0%}")
-                st.metric("Both teams to score", f"{forecast['p_btts']:.0%}")
-                st.caption("Only probabilities produced and stored by this model are shown.")
-            else:
-                st.caption("Market probabilities are not available.")
-        with form:
-            st.write(f"**{match['home']}**  {' · '.join(context['form_home']) or 'No recent results'}")
-            st.write(f"**{match['away']}**  {' · '.join(context['form_away']) or 'No recent results'}")
-            st.caption(
-                f"Season points per match: {context['season_ppg_home'] if context['season_ppg_home'] is not None else '—'} – "
-                f"{context['season_ppg_away'] if context['season_ppg_away'] is not None else '—'}"
+        with st.container(key="match-detail-hero"):
+            home_col, middle_col, away_col = st.columns([1, 0.45, 1], vertical_alignment="center")
+            home_col.markdown(
+                f'<div class="pp-detail-team">{_badge(home["name"], home.get("badge_url"), True)}'
+                f'<span>{_safe(home["name"])}</span></div>',
+                unsafe_allow_html=True,
             )
+            result = details.get("result")
+            middle_col.markdown(
+                f'<div class="pp-score">{result["home_goals"]}–{result["away_goals"]}</div>'
+                if result else '<div class="pp-muted" style="text-align:center">vs</div>',
+                unsafe_allow_html=True,
+            )
+            away_col.markdown(
+                f'<div class="pp-detail-team">{_badge(away["name"], away.get("badge_url"), True)}'
+                f'<span>{_safe(away["name"])}</span></div>',
+                unsafe_allow_html=True,
+            )
+            forecast = details.get("forecast")
+            if forecast:
+                _probability_bar(forecast)
+                labels = {"H": home["name"], "D": "the draw", "A": away["name"]}
+                runner_up = sorted(
+                    (("H", forecast["p_home"]), ("D", forecast["p_draw"],), ("A", forecast["p_away"])),
+                    key=lambda outcome: outcome[1],
+                    reverse=True,
+                )[1]
+                st.markdown(
+                    f'<p class="pp-detail-explanation">The model leans {_safe(labels[forecast["pick"]])}, '
+                    f'{forecast["pick_prob"]:.0%} against {runner_up[1]:.0%} for '
+                    f'{_safe(labels[runner_up[0]])} ({forecast["lead_points"]}-point lead).</p>',
+                    unsafe_allow_html=True,
+                )
+            else:
+                st.info(details.get("note") or "Forecast not available for this match.")
+
+        if result and details.get("forecast"):
+            pick_hit = details["forecast"]["pick"] == result["outcome"]
+            st.caption(
+                f"Forecast: {labels[details['forecast']['pick']]} · "
+                f"Result: {result['home_goals']}–{result['away_goals']} · "
+                f"{'Pick right' if pick_hit else 'Pick missed'}"
+            )
+        if details.get("flags"):
+            for flag in details["flags"]:
+                st.caption(f"{flag['type'].replace('_', ' ').title()} in {flag['days']} days")
+
+        overview, goals_tab, correct_score_tab, corners_tab, form_tab = st.tabs(
+            ["Overview", "Goals", "Correct score", "Corners", "Form and H2H"]
+        )
+        with overview:
+            if not forecast:
+                st.caption(details.get("note") or "Forecast not available for this match.")
+            else:
+                st.markdown("#### Forecast overview")
+                goals = details["goals"]
+                metric_cols = st.columns(2)
+                metric_cols[0].metric(
+                    "Expected goals",
+                    f"{goals['exp_home']:.2f} – {goals['exp_away']:.2f}"
+                    if goals["exp_home"] is not None and goals["exp_away"] is not None else "—",
+                )
+                metric_cols[1].metric("Expected total goals", f"{goals['exp_total']:.2f}" if goals["exp_total"] is not None else "—")
+                metric_cols[0].metric("Over 1.5 goals", f"{forecast['over15']:.0%}" if forecast["over15"] is not None else "—")
+                metric_cols[1].metric("Over 2.5 goals", f"{forecast['p_over25']:.0%}")
+                metric_cols[0].metric("Both teams to score", f"{forecast['p_btts']:.0%}")
+                _render_validation(details, "1x2")
+        with goals_tab:
+            goals = details["goals"]
+            if not forecast or not goals["over"]:
+                st.caption("Goal probabilities are not available for this match.")
+            else:
+                metric_cols = st.columns(3)
+                metric_cols[0].metric(f"{home['name']} expected goals", f"{goals['exp_home']:.2f}" if goals["exp_home"] is not None else "—")
+                metric_cols[1].metric("Expected total", f"{goals['exp_total']:.2f}" if goals["exp_total"] is not None else "—")
+                metric_cols[2].metric(f"{away['name']} expected goals", f"{goals['exp_away']:.2f}" if goals["exp_away"] is not None else "—")
+                st.markdown("**Over and under**")
+                for line, probability in sorted(goals["over"].items(), key=lambda item: float(item[0])):
+                    st.progress(probability, text=f"Over {line}: {probability:.0%} · Under: {1 - probability:.0%}")
+                if goals.get("btts") is not None:
+                    st.metric("Both teams to score", f"{goals['btts']:.0%}")
+                _render_validation(details, "over25")
+        with correct_score_tab:
+            scores = details["correct_score"]
+            if not scores["top"]:
+                st.caption("Correct-score probabilities are not available for this match.")
+            else:
+                st.markdown("**Most likely scores**")
+                for score in scores["top"][:5]:
+                    st.progress(score["p"], text=f"{score['score']}: {score['p']:.1%}")
+                if scores["grid"]:
+                    st.markdown("**Score probability table**")
+                    st.caption(scores["grid_note"])
+                    st.dataframe(scores["grid"], hide_index=True, use_container_width=True)
+                    if scores["grid_other"] is not None:
+                        st.caption(f"Other scores: {scores['grid_other']:.1%}")
+                _render_validation(details, "correct_score")
+        with corners_tab:
+            corners = details["corners"]
+            if not corners["available"]:
+                st.caption(corners.get("reason") or "Corner data is not available for this competition.")
+            else:
+                expected = corners.get("expected")
+                if expected:
+                    st.markdown("**Expected corners**")
+                    expected_cols = st.columns(3)
+                    expected_cols[0].metric(home["name"], f"{expected['home']:.1f}")
+                    expected_cols[1].metric("Total", f"{expected['total']:.1f}")
+                    expected_cols[2].metric(away["name"], f"{expected['away']:.1f}")
+                if corners.get("total_over"):
+                    st.markdown("**Total corners**")
+                    for line, probability in sorted(corners["total_over"].items(), key=lambda item: float(item[0])):
+                        st.progress(probability, text=f"Over {line}: {probability:.0%}")
+                if corners.get("team_over"):
+                    home_over, away_over = st.columns(2)
+                    for side, label_col, team_name in (
+                        ("home", home_over, home["name"]), ("away", away_over, away["name"]),
+                    ):
+                        label_col.markdown(f"**{_safe(team_name)}**")
+                        for line, probability in sorted(corners["team_over"][side].items(), key=lambda item: float(item[0])):
+                            label_col.progress(probability, text=f"Over {line}: {probability:.0%}")
+                averages = corners.get("season_average")
+                if averages:
+                    st.markdown("**This season: all matches**")
+                    for team_name, average in ((home["name"], averages.get("home_team")), (away["name"], averages.get("away_team"))):
+                        if average:
+                            st.write(
+                                f"{team_name}: {average['matches']} matches · "
+                                f"{_number(average['corners_for'], 1)} for · "
+                                f"{_number(average['corners_against'], 1)} against · "
+                                f"{_number(average['total_per_match'], 1)} total per match"
+                            )
+                _render_validation(details, "corners_total")
+        with form_tab:
+            context = details["context"]
+            form_cols = st.columns(2)
+            form_cols[0].markdown(f"**{_safe(home['name'])} — last five**")
+            form_cols[0].write(" · ".join(context["form_home"]) or "No recent results on record.")
+            form_cols[1].markdown(f"**{_safe(away['name'])} — last five**")
+            form_cols[1].write(" · ".join(context["form_away"]) or "No recent results on record.")
+            st.markdown("**Season and league context**")
+            context_cols = st.columns(3)
+            context_cols[0].metric(f"{home['name']} points per match", f"{context['season_ppg_home']:.2f}" if context["season_ppg_home"] is not None else "—")
+            context_cols[1].metric(f"{away['name']} points per match", f"{context['season_ppg_away']:.2f}" if context["season_ppg_away"] is not None else "—")
+            context_cols[2].metric("League goals per match", f"{context['league_gpm']:.2f}" if context["league_gpm"] is not None else "—")
             st.markdown("**Head-to-head**")
             if context["h2h"]:
                 for meeting in context["h2h"]:
-                    st.write(
-                        f"{meeting['date']} · {meeting['home']} **{meeting['score']}** {meeting['away']}"
-                    )
+                    st.write(f"{meeting['date']} · {meeting['home']} **{meeting['score']}** {meeting['away']}")
             else:
                 st.caption("No previous meetings on record.")
 

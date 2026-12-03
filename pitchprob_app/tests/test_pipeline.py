@@ -454,7 +454,23 @@ def test_streamlit_dashboard_smoke():
     assert any(label.startswith("All ") for label in buttons)
     assert any(label.startswith("Premier League ") for label in buttons)
     assert any(label.startswith("Champions League ") for label in buttons)
+    assert any(label.startswith("UEFA Nations League ") for label in buttons)
+    assert any(item.label.endswith("Matches") for item in result.button)
+    assert any(item.label.endswith("Results") for item in result.button)
+    assert any(item.label.endswith("Insights") for item in result.button)
     assert not result.radio and not result.multiselect
+
+    match_buttons = [item for item in result.button if item.key and item.key.startswith("select-match-")]
+    assert not any(item.key and item.key.startswith("select-match-arrow-") for item in result.button)
+    if match_buttons:
+        selected_match = match_buttons[-1]
+        selected_id = int(selected_match.key.removeprefix("select-match-"))
+        selected_match.click().run()
+        assert result.session_state["selected_match_id"] == selected_id
+        assert not result.exception
+        assert [item.label for item in result.tabs] == [
+            "Overview", "Goals", "Correct score", "Corners", "Form and H2H",
+        ]
 
     tomorrow = next(item for item in result.button if item.label.startswith("Tomorrow"))
     tomorrow.click().run()
