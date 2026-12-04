@@ -14,7 +14,6 @@ from db import connect, ensure_team_crests
 from modeling import home_advantage, load_model
 from report import calibration_by_spread, fetch_results
 from tracker import tracker_summary
-from weekly_slate import weekly_slate_data
 
 app = FastAPI(title="PitchProb")
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
@@ -613,12 +612,6 @@ def api_ledger() -> dict:
 def api_tracker() -> dict:
     with connect() as conn:
         return tracker_summary(conn)
-
-
-@app.get("/api/slates/current", dependencies=[Depends(require_login)])
-def api_current_slate() -> dict:
-    with connect() as conn:
-        return weekly_slate_data(conn)
 
 
 @app.get("/api/matches", dependencies=[Depends(require_login)])

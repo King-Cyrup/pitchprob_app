@@ -8,7 +8,7 @@ export default function ProbabilityBar({
   outcome,
   large = false,
 }: {
-  forecast: Pick<Forecast, "p_home" | "p_draw" | "p_away" | "pick"> | null;
+  forecast: Forecast | null;
   outcome?: Outcome | null;
   large?: boolean;
 }) {

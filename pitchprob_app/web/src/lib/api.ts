@@ -7,7 +7,6 @@ import type {
   MatchesResponse,
   ResultsDaysResponse,
   ResultsResponse,
-  WeeklySlateResponse,
 } from "@/lib/types";
 
 const apiBaseUrl = (process.env.API_BASE_URL || "http://127.0.0.1:8080").replace(/\/+$/, "");
@@ -23,7 +22,7 @@ function headers(): HeadersInit {
   return { Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}` };
 }
 
-async function get<T>(path: string, revalidate = 0, notFoundOn404 = true): Promise<T> {
+async function get<T>(path: string, revalidate = 0): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
@@ -38,7 +37,7 @@ async function get<T>(path: string, revalidate = 0, notFoundOn404 = true): Promi
     }
     throw error;
   }
-  if (response.status === 404 && notFoundOn404) notFound();
+  if (response.status === 404) notFound();
   if (!response.ok) {
     throw new Error(`The PitchProb data service returned ${response.status}.`);
   }
@@ -67,8 +66,4 @@ export function getResults(date: string): Promise<ResultsResponse> {
 
 export function getInsights(source: "live" | "backtest"): Promise<InsightsResponse> {
   return get(`/api/insights?source=${source}`, 300);
-}
-
-export function getWeeklySlate(): Promise<WeeklySlateResponse> {
-  return get("/api/slates/current", 0, false);
 }
