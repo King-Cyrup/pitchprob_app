@@ -157,6 +157,45 @@ export type DateAvailability = {
   by_competition: Record<string, number>;
 };
 
+export type WeeklySlateResponse = {
+  week_start: string;
+  week_end: string;
+  result_slate: {
+    n: number;
+    expected_correct: number;
+    chance_all_correct: number;
+    picks: Array<{
+      id: number;
+      league: string;
+      league_name: string;
+      league_emblem_url: string | null;
+      kickoff_utc: string;
+      home: string;
+      away: string;
+      event: Outcome;
+      label: string;
+      p: number;
+      probs: Record<Outcome, number>;
+    }>;
+  };
+  correct_score_slate: {
+    expected_correct: number;
+    chance_all_correct: number;
+    picks: Array<{
+      id: number;
+      league: string;
+      league_name: string;
+      league_emblem_url: string | null;
+      kickoff_utc: string;
+      home: string;
+      away: string;
+      score: string;
+      p: number;
+      alternatives: Array<[string, number]>;
+    }>;
+  };
+};
+
 export type ResultsDaysResponse = Array<{ date: string; n: number; hits: number }>;
 
 export type ResultsResponse = {

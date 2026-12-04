@@ -219,6 +219,41 @@ def test_nextjs_api_contracts(env, monkeypatch):
     assert client.get("/api/insights", params={"source": "backtest"}).json()["available"] is False
 
 
+def test_current_weekly_slate_api(env, monkeypatch):
+    from fastapi.testclient import TestClient
+    import app as webapp
+
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+    kickoff = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    season = config.season_label(datetime.now(timezone.utc).date())
+    with db.connect() as conn:
+        conn.execute(
+            """INSERT INTO fixtures VALUES
+               (7201, 'PL', ?, ?, 'TIMED', 'Home FC', 'Away FC', 'Home', 'Away', ?)""",
+            (season, kickoff, kickoff),
+        )
+        conn.execute(
+            """INSERT INTO predictions
+               (fd_match_id, created_at, model_trained_at, p_home, p_draw, p_away,
+                p_over25, p_btts, xg_home, xg_away, markets_json)
+               VALUES (7201, ?, ?, 0.6, 0.2, 0.2, 0.5, 0.5, 1.5, 1.0, ?)""",
+            (kickoff, kickoff, json.dumps({
+                "top_scores": [{"score": "1-1", "p": 0.12}],
+                "full_grid": [[0.1, 0.1], [0.1, 0.7]],
+            })),
+        )
+
+    response = TestClient(webapp.app).get("/api/slates/current")
+
+    assert response.status_code == 200
+    slate = response.json()
+    assert slate["result_slate"]["n"] == 1
+    assert slate["result_slate"]["picks"][0]["home"] == "Home"
+    assert slate["result_slate"]["picks"][0]["label"] == "Home win"
+    assert slate["correct_score_slate"]["picks"][0]["score"] == "1-1"
+    assert slate["correct_score_slate"]["picks"][0]["away"] == "Away"
+
+
 def test_load_history_skips_leagues_without_a_source(env, monkeypatch):
     monkeypatch.setattr(load_history, "LEAGUES", {
         "CL": {"name": "Champions League", "fd_code": "CL", "pb_name": None},

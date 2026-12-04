@@ -517,6 +517,47 @@
 .calmEmpty { padding: 26px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .flagRow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 
+.weeklyHeading { margin-bottom: 20px; }
+.weeklyIntro, .weeklySectionNote { color: var(--muted); font-size: 12px; }
+.weeklyIntro { margin-top: -8px; }
+.weeklyMetrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 28px; }
+.weeklyMetric { display: grid; gap: 8px; min-height: 92px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.weeklyMetric span { color: var(--muted); font-size: 12px; }
+.weeklyMetric strong { font-size: 24px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.weeklySection { margin-top: 28px; }
+.weeklySectionHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.weeklySectionHeading h2 { font-size: 17px; font-weight: 700; }
+.weeklySectionHeading > span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.weeklySectionNote { margin: 5px 0 12px; }
+.weeklyList { border-top: 1px solid var(--line); }
+.weeklyMatch { border-bottom: 1px solid var(--line); }
+.weeklyMatchSummary { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(120px, auto) 18px; align-items: center; gap: 12px; min-height: 76px; cursor: pointer; list-style: none; }
+.weeklyMatchSummary::-webkit-details-marker { display: none; }
+.weeklyMatchSummary > svg { width: 17px; height: 17px; color: var(--muted); transition: transform 160ms ease-out; }
+.weeklyMatch[open] .weeklyMatchSummary > svg { transform: rotate(180deg); }
+.weeklyPosition { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.weeklyMatchMain, .weeklyPrediction { display: grid; gap: 4px; min-width: 0; }
+.weeklyMatchMain strong { overflow: hidden; font-size: 14px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.weeklyMatchMain strong span { color: var(--muted); font-weight: 450; }
+.weeklyMatchMain small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.weeklyPrediction { grid-template-columns: 1fr auto; align-items: center; gap: 10px; font-size: 12px; }
+.weeklyPrediction strong { color: var(--accent); font-weight: 700; }
+.weeklyPrediction span { font-variant-numeric: tabular-nums; }
+.weeklyMatchDetails { display: grid; gap: 10px; padding: 0 24px 16px 46px; }
+.weeklyMatchDetails > p { color: var(--muted); font-size: 12px; }
+.weeklyMatchDetails > p strong { color: var(--ink); }
+.weeklyScoreGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.weeklyScoreCard { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.weeklyScoreMeta { display: grid; gap: 4px; color: var(--muted); font-size: 11px; }
+.weeklyScoreMatch { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 9px; min-height: 76px; }
+.weeklyScoreTeam { display: grid; justify-items: center; gap: 6px; min-width: 0; text-align: center; }
+.weeklyScoreTeam strong { overflow: hidden; max-width: 100%; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.weeklyScore { padding: 7px 10px; border-radius: 8px; background: var(--surface-2); font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.weeklyScoreFooter { display: flex; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.weeklyScoreFooter strong { color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.weeklyAlternatives { margin-top: 8px; color: var(--muted); font-size: 11px; }
+.weeklyDisclaimer { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+
 @media (max-width: 1023px) {
   .matchLayout { grid-template-columns: minmax(0, 1fr); }
   .detailPane { display: none; }
@@ -535,6 +576,18 @@
   .rowTime strong { font-size: 12px; }
   .expanded { padding-left: 55px; }
   .selectPaneLink { display: none; }
+  .weeklyMetrics { gap: 9px; margin-bottom: 22px; }
+  .weeklyMetric { min-height: 82px; padding: 12px; border-radius: 12px; }
+  .weeklyMetric > span { font-size: 10px; }
+  .weeklyMetric strong { font-size: 20px; }
+  .weeklySectionHeading h2 { font-size: 15px; }
+  .weeklyMatchSummary { grid-template-columns: 26px minmax(0, 1fr) auto 16px; gap: 7px; min-height: 72px; }
+  .weeklyMatchMain strong { font-size: 12px; }
+  .weeklyMatchMain small { font-size: 10px; }
+  .weeklyPrediction { grid-template-columns: 1fr; justify-items: end; gap: 2px; font-size: 10px; }
+  .weeklyMatchDetails { padding-left: 33px; }
+  .weeklyScoreGrid { grid-template-columns: minmax(0, 1fr); }
+  .weeklyScoreCard { padding: 12px; }
   .twoColumn { grid-template-columns: minmax(0, 1fr); }
   .formTeam { gap: 7px; padding: 0 8px; }
   .formResult { flex-basis: 24px; width: 24px; height: 24px; font-size: 10px; }
