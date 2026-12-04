@@ -20,6 +20,7 @@ from app import (  # noqa: E402
 )
 from config import LEAGUES  # noqa: E402
 from db import DB_PATH, connect  # noqa: E402
+from weekly_slate import weekly_slate_data  # noqa: E402
 
 
 st.set_page_config(
@@ -352,7 +353,7 @@ def _set_date(day: date) -> None:
 def _render_sidebar() -> None:
     with st.sidebar:
         st.markdown('<div class="pp-brand">PitchProb</div>', unsafe_allow_html=True)
-        for page, icon in (("Matches", "▦"), ("Results", "▤"), ("Insights", "▥")):
+        for page, icon in (("Matches", "▦"), ("This week", "◷"), ("Results", "▤"), ("Insights", "▥")):
             st.button(
                 f"{icon}   {page}",
                 key=f"nav-{page}",
@@ -754,6 +755,92 @@ def _render_matches() -> None:
         _render_match_detail(selected)
 
 
+def _render_weekly() -> None:
+    with connect() as conn:
+        weekly = weekly_slate_data(conn)
+    picks = weekly["result_slate"]
+    scores = weekly["correct_score_slate"]
+    week_start = date.fromisoformat(weekly["week_start"])
+    week_end = date.fromisoformat(weekly["week_end"])
+    st.title("This week")
+    st.caption(f"{week_start:%d %b} – {week_end:%d %b %Y} · Times in UTC")
+
+    if not picks["picks"] and not scores["picks"]:
+        st.info("There are no upcoming forecasts available for this week.")
+        return
+
+    expected = picks["expected_correct"]
+    all_chance = picks["chance_all_correct"]
+    metrics = st.columns(2)
+    metrics[0].metric(
+        "Expected correct results",
+        f"{expected:.1f} of {picks['n']}" if picks["n"] else "—",
+    )
+    metrics[1].metric(
+        "Chance all selected results are correct",
+        f"{all_chance:.2%}" if picks["n"] else "—",
+    )
+    st.caption(
+        "Up to 13 highest-probability result forecasts from the Premier League, "
+        "La Liga, Serie A and Bundesliga. Estimates, not guarantees."
+    )
+
+    st.subheader("Most confident result forecasts")
+    if not picks["picks"]:
+        st.info("No upcoming result forecasts are available from the selected leagues.")
+    for position, pick in enumerate(picks["picks"], start=1):
+        kickoff = datetime.fromisoformat(pick["kickoff_utc"].replace("Z", "+00:00"))
+        with st.expander(
+            f"{position}. {pick['home']} vs {pick['away']} · "
+            f"{pick['label']} · {pick['p']:.0%}",
+            expanded=False,
+        ):
+            st.caption(
+                f"{pick['league_name']} · "
+                f"{kickoff:%a %d %b, %H:%M} UTC"
+            )
+            st.markdown(f"**Selected prediction: {pick['label']} · {pick['p']:.0%}**")
+            _probability_bar({
+                "p_home": pick["probs"]["H"],
+                "p_draw": pick["probs"]["D"],
+                "p_away": pick["probs"]["A"],
+                "pick": pick["event"],
+            })
+
+    st.subheader("Correct-score forecasts")
+    st.caption("A correct score is a low-probability outcome; these are the most likely scorelines available.")
+    if not scores["picks"]:
+        st.info("Correct-score forecasts are not available for this week.")
+    for pick in scores["picks"]:
+        kickoff = datetime.fromisoformat(pick["kickoff_utc"].replace("Z", "+00:00"))
+        with st.container(border=True):
+            st.caption(
+                f"{pick['league_name']} · "
+                f"{kickoff:%a %d %b, %H:%M} UTC"
+            )
+            home_col, score_col, away_col = st.columns([1, 0.45, 1], vertical_alignment="center")
+            home_col.markdown(
+                f'<div class="pp-detail-team">{_safe(pick["home"])}</div>',
+                unsafe_allow_html=True,
+            )
+            score_col.markdown(
+                f'<div class="pp-score">{_safe(pick["score"])}</div>',
+                unsafe_allow_html=True,
+            )
+            away_col.markdown(
+                f'<div class="pp-detail-team">{_safe(pick["away"])}</div>',
+                unsafe_allow_html=True,
+            )
+            st.caption(f"Most likely scoreline · {pick['p']:.1%}")
+            if pick["alternatives"]:
+                st.caption(
+                    "Other likely scores: " + " · ".join(
+                        f"{score} ({probability:.1%})"
+                        for score, probability in pick["alternatives"]
+                    )
+                )
+
+
 def _results_trend_svg(points: list[dict]) -> str:
     if not points:
         return '<p class="pp-muted">No graded matches in this period.</p>'
@@ -1031,6 +1118,8 @@ if not DB_PATH.exists():
 _render_header()
 if st.session_state.page == "Matches":
     _render_matches()
+elif st.session_state.page == "This week":
+    _render_weekly()
 elif st.session_state.page == "Results":
     _render_results()
 else:

@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { BarChart3, CalendarDays, ClipboardList, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarDays, ClipboardList, Target, type LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import styles from "@/app/layout.module.css";
 
 const items: Array<{ href: string; label: string; Icon: LucideIcon }> = [
   { href: "/", label: "Matches", Icon: CalendarDays },
+  { href: "/weekly", label: "This week", Icon: Target },
   { href: "/results", label: "Results", Icon: ClipboardList },
   { href: "/insights", label: "Insights", Icon: BarChart3 },
 ];

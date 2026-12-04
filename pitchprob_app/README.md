@@ -60,15 +60,19 @@ npm run dev
 Open http://localhost:3000. The Next.js server makes all API requests; credentials
 are not sent to the browser. `npm run build` creates the production build and
 `npm start` serves it. The API also supports match results and live forecast insights.
-Walk-forward backtest forecasts, corner probabilities, and scoreline probabilities
-are not persisted by the current model pipeline, so those views report them as
-unavailable rather than estimating or inventing them.
+The sidebar’s **This week** view shows the current weekly slate from stored forecasts.
+Walk-forward backtest forecasts and corner probabilities are not persisted by the
+current model pipeline. The weekly Streamlit view reuses scoreline probabilities
+already stored with live forecasts.
 
 ## Deploy on Streamlit Community Cloud
 
 The Streamlit entry point is `pitchprob_app/streamlit_app.py`. It renders the same
 `templates/index.html` page as the local FastAPI app, so shared layout, styles, and
 fixture interactions stay in sync. Edit that template to style both versions.
+Its sidebar includes **This week**, which ranks up to 13 result forecasts from the
+Premier League, La Liga, Serie A, and Bundesliga and shows up to four likely
+scorelines using forecasts already stored in the database.
 
 In Streamlit Community Cloud, create an app from this GitHub repository, select the
 `pitch` branch, and set the main file path to `pitchprob_app/streamlit_app.py`. The
