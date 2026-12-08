@@ -7,11 +7,22 @@ LABEL = {"H": "Home win", "D": "Draw", "A": "Away win"}
 def fetch_results(conn, league: str | None = None) -> list[dict]:
     """Every graded match, newest first, with the forecast, the result and whether the forecast 'hit'."""
     sql = """SELECT f.league, f.kickoff_utc, f.home, f.away,
-                    p.p_home, p.p_draw, p.p_away, p.p_over25, p.p_btts,
+                    COALESCE(s.p_home, p.p_home) AS p_home,
+                    COALESCE(s.p_draw, p.p_draw) AS p_draw,
+                    COALESCE(s.p_away, p.p_away) AS p_away,
+                    COALESCE(s.p_over25, p.p_over25) AS p_over25,
+                    COALESCE(s.p_btts, p.p_btts) AS p_btts,
                     g.home_goals, g.away_goals, g.outcome, g.logloss_1x2, g.base_logloss_1x2
              FROM grades g
              JOIN fixtures f ON f.fd_match_id = g.fd_match_id
-             JOIN predictions p ON p.fd_match_id = g.fd_match_id"""
+             LEFT JOIN forecast_snapshots s ON s.fd_match_id = g.fd_match_id
+               AND s.created_at = (
+                 SELECT fs.created_at FROM forecast_snapshots fs
+                 WHERE fs.fd_match_id = g.fd_match_id
+                   AND fs.created_at <= f.kickoff_utc
+                 ORDER BY fs.created_at DESC LIMIT 1
+               )
+             LEFT JOIN predictions p ON p.fd_match_id = g.fd_match_id"""
     params: list = []
     if league:
         sql += " WHERE f.league = ?"

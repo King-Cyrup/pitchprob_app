@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Crosshair } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 import ProbabilityBar from "@/components/ProbabilityBar";
 import TeamBadge from "@/components/TeamBadge";
@@ -67,7 +67,7 @@ export default async function WeeklySlatePage() {
 
           <section className={styles.weeklySection} aria-labelledby="weekly-results-title">
             <div className={styles.weeklySectionHeading}>
-              <h2 id="weekly-results-title">Most confident result forecasts</h2>
+              <h2 id="weekly-results-title">Selected match forecasts</h2>
               <span>{resultSlate.n} of 13 matches</span>
             </div>
             <p className={styles.weeklySectionNote}>
@@ -75,19 +75,29 @@ export default async function WeeklySlatePage() {
             </p>
             {resultSlate.picks.length ? (
               <div className={styles.weeklyList}>
-                {resultSlate.picks.map((pick, index) => (
+                {resultSlate.picks.map((pick) => (
                   <details className={styles.weeklyMatch} key={pick.id}>
                     <summary className={styles.weeklyMatchSummary}>
-                      <span className={styles.weeklyPosition}>{String(index + 1).padStart(2, "0")}</span>
-                      <span className={styles.weeklyMatchMain}>
-                        <strong>{pick.home} <span>vs</span> {pick.away}</strong>
-                        <small>{pick.league_name} · {kickoffLabel(pick.kickoff_utc)}</small>
+                      <span className={styles.weeklyCardMeta}>
+                        {pick.league_emblem_url && <img src={pick.league_emblem_url} alt="" />}
+                        <span>{pick.league_name}</span>
+                        <small>{kickoffLabel(pick.kickoff_utc)}</small>
                       </span>
-                      <span className={styles.weeklyPrediction}>
-                        <strong>{pick.label}</strong>
-                        <span>{percent(pick.p)}</span>
+                      <span className={styles.weeklyMatchup}>
+                        <span className={styles.weeklyTeam}>
+                          <TeamBadge name={pick.home} crest={null} />
+                          <strong>{pick.home}</strong>
+                        </span>
+                        <span className={styles.weeklyPrediction}>
+                          <strong>{pick.label}</strong>
+                          <small>{percent(pick.p)}</small>
+                        </span>
+                        <span className={styles.weeklyTeam}>
+                          <TeamBadge name={pick.away} crest={null} />
+                          <strong>{pick.away}</strong>
+                        </span>
                       </span>
-                      <ChevronDown aria-hidden="true" />
+                      <ChevronDown className={styles.weeklyExpandIcon} aria-hidden="true" />
                     </summary>
                     <div className={styles.weeklyMatchDetails}>
                       <p>Selected prediction: <strong>{outcomeNames[pick.event]} · {percent(pick.p)}</strong></p>
@@ -113,7 +123,10 @@ export default async function WeeklySlatePage() {
 
           <section className={styles.weeklySection} aria-labelledby="weekly-scores-title">
             <div className={styles.weeklySectionHeading}>
-              <h2 id="weekly-scores-title">Correct-score forecasts</h2>
+              <div className={styles.weeklyScoreTitle}>
+                <Crosshair aria-hidden="true" />
+                <h2 id="weekly-scores-title">Correct-score forecasts</h2>
+              </div>
               <span>Up to 4 matches</span>
             </div>
             <p className={styles.weeklySectionNote}>
@@ -124,8 +137,15 @@ export default async function WeeklySlatePage() {
                 {scoreSlate.picks.map((pick) => (
                   <article className={styles.weeklyScoreCard} key={pick.id}>
                     <div className={styles.weeklyScoreMeta}>
-                      <span>{pick.league_name}</span>
+                      <span className={styles.weeklyScoreLeague}>
+                        {pick.league_emblem_url && <img src={pick.league_emblem_url} alt="" />}
+                        {pick.league_name}
+                      </span>
                       <time dateTime={pick.kickoff_utc}>{kickoffLabel(pick.kickoff_utc)}</time>
+                      <span className={styles.weeklyScoreProbability}>
+                        <small>Probability</small>
+                        <strong>{percent(pick.p, 1)}</strong>
+                      </span>
                     </div>
                     <div className={styles.weeklyScoreMatch}>
                       <span className={styles.weeklyScoreTeam}>
@@ -138,10 +158,6 @@ export default async function WeeklySlatePage() {
                         <strong>{pick.away}</strong>
                       </span>
                     </div>
-                    <div className={styles.weeklyScoreFooter}>
-                      <span>Most likely score</span>
-                      <strong>{percent(pick.p, 1)}</strong>
-                    </div>
                     {pick.alternatives.length > 0 && (
                       <p className={styles.weeklyAlternatives}>
                         Alternatives: {pick.alternatives.map(([score, probability]) =>
@@ -149,8 +165,8 @@ export default async function WeeklySlatePage() {
                         ).join(" · ")}
                       </p>
                     )}
-                    <Link className={styles.textLink} href={`/match/${pick.id}`}>
-                      Open match details
+                    <Link className={styles.weeklyScoreLink} href={`/match/${pick.id}`}>
+                      Match details
                     </Link>
                   </article>
                 ))}

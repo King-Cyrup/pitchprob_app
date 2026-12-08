@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config, db, modeling, names, predict, evaluate, sync_fixtures, load_history, report, tracker  # noqa: E402
+import eligibility, ensemble, recalibrate  # noqa: E402
 
 TEAMS = ["Man City", "Man United", "Arsenal", "Chelsea", "Liverpool", "Tottenham", "Newcastle", "Wolves",
          "Brighton", "Everton", "Fulham", "Leeds", "Nott'm Forest", "West Ham", "Aston Villa", "Brentford",
@@ -56,6 +57,33 @@ def test_metrics():
     assert modeling.rps_1x2((0.0, 0.0, 1.0), "H") == pytest.approx(1.0)  # worst case
     assert modeling.rps_1x2((1/3, 1/3, 1/3), "D") == pytest.approx(1/9)   # hand-calculated: 0.5*((1/3)^2+(1/3)^2)
     assert modeling.brier_1x2((1.0, 0.0, 0.0), "H") == pytest.approx(0.0)
+
+
+def test_no_pick_and_ensemble_are_normalized():
+    uncertain = eligibility.classify(
+        {"H": 0.38, "D": 0.34, "A": 0.28},
+        thresholds=(0.60, 0.12),
+    )
+    assert uncertain["classification"] == "NO PICK"
+    assert uncertain["pick"] is None
+
+    goals = np.array([[0.6, 0.25, 0.15]])
+    elo = np.array([[0.35, 0.30, 0.35]])
+    blended = ensemble.normalized_weighted_average(goals, elo, 0.5)
+    assert blended.sum(axis=1) == pytest.approx([1.0])
+    assert ensemble.model_agreement(goals, elo) > 0.0
+
+
+def test_multiclass_calibration_normalizes_probabilities():
+    rng = np.random.default_rng(11)
+    raw = rng.dirichlet([2.0, 1.5, 1.2], size=600)
+    outcomes = np.array([
+        int(np.argmax(row) if rng.random() < 0.75 else rng.integers(0, 3))
+        for row in raw
+    ])
+    calibrated = recalibrate.MulticlassCalibrator().fit(raw[:400], outcomes[:400]).transform(raw[400:])
+    assert calibrated.shape == (200, 3)
+    assert calibrated.sum(axis=1) == pytest.approx(np.ones(200), abs=1e-8)
 
 
 def test_wilson_interval_and_empty_tracker(env):
@@ -334,6 +362,9 @@ def test_full_pipeline(env, monkeypatch):
         snapshots = conn.execute("SELECT * FROM forecast_snapshots").fetchall()
         assert len(snapshots) == 2
         assert all(row["model_version"] in ("dc", "dc_elo50", "dc_platt") for row in snapshots)
+        assert all(row["forecast_id"] for row in snapshots)
+        assert all(row["kickoff_utc"] == kick for row in snapshots)
+        assert all(row["competition"] == "PL" for row in snapshots)
         for p in preds:
             assert p["p_home"] + p["p_draw"] + p["p_away"] == pytest.approx(1.0, abs=1e-6)
             assert 0 < p["p_over25"] < 1 and 0 < p["p_btts"] < 1

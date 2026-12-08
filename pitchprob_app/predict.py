@@ -1,9 +1,13 @@
 """Write forecasts for upcoming fixtures and grade them after results are available."""
 
 import json
+import hashlib
 from datetime import datetime, timedelta, timezone
 
-from config import LEAGUES, LOCK_MINUTES, USE_ELO_BLEND, USE_PLATT, ELO_BLEND_WEIGHT, seasons_to_load
+from config import (
+    LEAGUES, LOCK_MINUTES, USE_ELO_BLEND, USE_PLATT, ELO_BLEND_WEIGHT,
+    USE_MULTICLASS_CALIBRATION, USE_NO_PICK, seasons_to_load,
+)
 from db import connect
 from modeling import (
     baseline_probs,
@@ -105,8 +109,73 @@ def make_predictions() -> None:
                 except Exception:
                     platt_calibrators = {}
 
+            multiclass_calibrator = None
+            if USE_MULTICLASS_CALIBRATION:
+                try:
+                    from recalibrate import MulticlassCalibrator
+                    import numpy as np
+                    bt_rows = conn.execute(
+                        "SELECT forecast_json, actual_home, actual_away FROM backtest "
+                        "WHERE competition = ? AND model_version = 'dc'",
+                        (code,),
+                    ).fetchall()
+                    if len(bt_rows) >= 300:
+                        raw = []
+                        outcomes = []
+                        for bt_row in bt_rows:
+                            forecast = json.loads(bt_row["forecast_json"] or "{}")
+                            if all(name in forecast for name in ("p_home", "p_draw", "p_away")):
+                                raw.append([
+                                    float(forecast["p_home"]),
+                                    float(forecast["p_draw"]),
+                                    float(forecast["p_away"]),
+                                ])
+                                hg, ag = int(bt_row["actual_home"]), int(bt_row["actual_away"])
+                                outcomes.append(0 if hg > ag else 1 if hg == ag else 2)
+                        if len(raw) >= 300:
+                            multiclass_calibrator = MulticlassCalibrator().fit(
+                                np.asarray(raw), np.asarray(outcomes)
+                            )
+                except Exception:
+                    multiclass_calibrator = None
+
+            learned_thresholds = None
+            if USE_NO_PICK:
+                try:
+                    from eligibility import high_confidence_threshold
+                    observations = []
+                    grade_rows = conn.execute(
+                        """SELECT g.outcome, s.p_home, s.p_draw, s.p_away,
+                                  f.kickoff_utc
+                           FROM grades g
+                           JOIN fixtures f ON f.fd_match_id = g.fd_match_id
+                           JOIN forecast_snapshots s ON s.fd_match_id = g.fd_match_id
+                             AND s.created_at = (
+                               SELECT fs.created_at FROM forecast_snapshots fs
+                               WHERE fs.fd_match_id = g.fd_match_id
+                                 AND fs.created_at <= f.kickoff_utc
+                               ORDER BY fs.created_at DESC LIMIT 1
+                             )
+                           WHERE f.league = ?""",
+                        (code,),
+                    ).fetchall()
+                    for grade in grade_rows:
+                        probs = {
+                            "H": float(grade["p_home"]),
+                            "D": float(grade["p_draw"]),
+                            "A": float(grade["p_away"]),
+                        }
+                        top = max(probs.values())
+                        gap = top - sorted(probs.values(), reverse=True)[1]
+                        correct = max(probs, key=probs.get) == grade["outcome"]
+                        observations.append((top, gap, correct))
+                    learned_thresholds = high_confidence_threshold(observations)
+                except Exception:
+                    learned_thresholds = (0.60, 0.12)
+
             written = skipped = 0
             for fixture in fixtures:
+                model_agreement = 1.0
                 try:
                     prediction = _forecast_for(code, fixture, model)
                 except ValueError as err:
@@ -127,7 +196,28 @@ def make_predictions() -> None:
                         prediction["p_home"] = float(blended[0, 0])
                         prediction["p_draw"] = float(blended[0, 1])
                         prediction["p_away"] = float(blended[0, 2])
+                        from ensemble import model_agreement as agreement
+                        model_agreement = agreement(
+                            dc_p,
+                            elo_p,
+                        )
                         model_ver = "dc_elo50"
+                    except Exception:
+                        pass
+
+                if multiclass_calibrator is not None:
+                    try:
+                        import numpy as np
+                        raw = np.array([[
+                            prediction["p_home"],
+                            prediction["p_draw"],
+                            prediction["p_away"],
+                        ]])
+                        calibrated = multiclass_calibrator.transform(raw)[0]
+                        prediction["p_home"] = float(calibrated[0])
+                        prediction["p_draw"] = float(calibrated[1])
+                        prediction["p_away"] = float(calibrated[2])
+                        model_ver = "dc_elo50_calibrated" if model_ver == "dc_elo50" else "dc_calibrated"
                     except Exception:
                         pass
 
@@ -141,8 +231,48 @@ def make_predictions() -> None:
                             prediction["p_over25"] = float(platt_calibrators["over25"].transform(np.array([prediction["p_over25"]]))[0])
                         if "btts" in platt_calibrators and prediction.get("p_btts") is not None:
                             prediction["p_btts"] = float(platt_calibrators["btts"].transform(np.array([prediction["p_btts"]]))[0])
+                        model_ver = "dc_platt" if model_ver == "dc" else f"{model_ver}_platt"
                     except Exception:
                         pass
+
+                probability_total = (
+                    prediction["p_home"] + prediction["p_draw"] + prediction["p_away"]
+                )
+                if probability_total <= 0:
+                    raise ValueError("1X2 probabilities must have positive total.")
+                prediction["p_home"] /= probability_total
+                prediction["p_draw"] /= probability_total
+                prediction["p_away"] /= probability_total
+
+                eligibility = {
+                    "classification": "MODERATE CONFIDENCE",
+                    "pick": max(
+                        ("H", "D", "A"),
+                        key=lambda outcome: {
+                            "H": prediction["p_home"],
+                            "D": prediction["p_draw"],
+                            "A": prediction["p_away"],
+                        }[outcome],
+                    ),
+                    "top_probability": max(
+                        prediction["p_home"], prediction["p_draw"], prediction["p_away"]
+                    ),
+                    "probability_gap": 0.0,
+                    "data_complete": True,
+                    "model_agreement": model_agreement,
+                }
+                if USE_NO_PICK:
+                    from eligibility import classify
+                    eligibility = classify(
+                        {
+                            "H": prediction["p_home"],
+                            "D": prediction["p_draw"],
+                            "A": prediction["p_away"],
+                        },
+                        data_complete=True,
+                        model_agreement=model_agreement,
+                        thresholds=learned_thresholds,
+                    )
 
                 corners = NO_CORNERS
                 if corner_model is not None:
@@ -157,6 +287,7 @@ def make_predictions() -> None:
                     "grid": prediction["grid"],
                     "grid_other": prediction["grid_other"],
                     "full_grid": prediction["full_grid"],
+                    "eligibility": eligibility,
                 }
                 conn.execute(
                     """INSERT INTO predictions (fd_match_id, created_at, model_trained_at, p_home, p_draw, p_away,
@@ -180,21 +311,36 @@ def make_predictions() -> None:
                         "model_version": model_ver,
                     },
                 )
-                conn.execute(
-                    """INSERT OR IGNORE INTO forecast_snapshots
-                       (fd_match_id, created_at, model_trained_at, model_version,
+                existing_snapshot = conn.execute(
+                    "SELECT 1 FROM forecast_snapshots WHERE fd_match_id = ? LIMIT 1",
+                    (fixture["fd_match_id"],),
+                ).fetchone()
+                if existing_snapshot is None:
+                    conn.execute(
+                        """INSERT INTO forecast_snapshots
+                       (fd_match_id, created_at, forecast_id, kickoff_utc, competition,
+                        home_team, away_team, feature_version, predicted_score, confidence,
+                        model_trained_at, model_version,
                         p_home, p_draw, p_away, p_over15, p_over25, p_btts,
                         xg_home, xg_away, markets_json, corners_json)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
-                        fixture["fd_match_id"], now.isoformat(), trained_at or "", model_ver,
+                        fixture["fd_match_id"], now.isoformat(),
+                        hashlib.sha256(
+                            f"{fixture['fd_match_id']}:{now.isoformat()}:{model_ver}".encode()
+                        ).hexdigest(),
+                        fixture["kickoff_utc"], code,
+                        fixture["home"], fixture["away"], "dc-v1",
+                        json.dumps(prediction["top_scores"][0] if prediction["top_scores"] else None, separators=(",", ":")),
+                        eligibility["classification"],
+                        trained_at or "", model_ver,
                         prediction["p_home"], prediction["p_draw"], prediction["p_away"],
                         prediction.get("p_over15"), prediction["p_over25"], prediction["btts"],
                         prediction["xg_home"], prediction["xg_away"],
                         json.dumps(markets, separators=(",", ":"), allow_nan=False),
-                        json.dumps(corners, separators=(",", ":"), allow_nan=False),
-                    ),
-                )
+                            json.dumps(corners, separators=(",", ":"), allow_nan=False),
+                        ),
+                    )
                 written += 1
             lock_note = f", {locked} inside the prediction cutoff" if locked else ""
             print(f"  {code}: {written} forecasts written, {skipped} unavailable{lock_note}")
@@ -277,43 +423,73 @@ def _grade_one(conn, fixture, prediction, home_goals: int, away_goals: int, trai
             )
 
 
+def _eligible_forecast(conn, fixture: dict) -> dict | None:
+    """Return the latest immutable snapshot created before the fixture kickoff."""
+    snapshots = conn.execute(
+        """SELECT * FROM forecast_snapshots
+           WHERE fd_match_id = ?
+           ORDER BY created_at DESC""",
+        (fixture["fd_match_id"],),
+    ).fetchall()
+    kickoff = str(fixture["kickoff_utc"]).replace("Z", "+00:00")
+    kickoff_dt = datetime.fromisoformat(kickoff)
+    if kickoff_dt.tzinfo is None:
+        kickoff_dt = kickoff_dt.replace(tzinfo=timezone.utc)
+    for snapshot in snapshots:
+        created = str(snapshot["created_at"]).replace("Z", "+00:00")
+        created_dt = datetime.fromisoformat(created)
+        if created_dt.tzinfo is None:
+            created_dt = created_dt.replace(tzinfo=timezone.utc)
+        if created_dt <= kickoff_dt:
+            return dict(snapshot)
+    return None
+
+
 def grade_predictions() -> None:
-    """Grade club forecasts by season and Nations League forecasts by teams/date."""
+    """Grade the immutable forecast snapshot eligible at each fixture kickoff."""
     with connect() as conn:
         rows = conn.execute(
-            """SELECT f.*, p.p_home, p.p_draw, p.p_away, p.p_over15, p.p_over25, p.p_btts,
-                      p.markets_json, p.corners_json, p.model_version
-               FROM predictions p JOIN fixtures f ON f.fd_match_id = p.fd_match_id
+            """SELECT f.*
+               FROM fixtures f
                WHERE f.league != 'UNL'
                ORDER BY f.kickoff_utc"""
         ).fetchall()
         graded = 0
         for row in rows:
             fixture = dict(row)
+            forecast = _eligible_forecast(conn, fixture)
+            if forecast is None:
+                continue
             history = load_matches(conn, fixture["league"], seasons_to_load())
             actual = conn.execute(
                 """SELECT home_goals, away_goals FROM matches
-                   WHERE league = ? AND season = ? AND home = ? AND away = ?""",
-                (fixture["league"], fixture["season"], fixture["home"], fixture["away"]),
+                   WHERE league = ? AND home = ? AND away = ?
+                     AND match_date BETWEEN date(?, '-2 day') AND date(?, '+2 day')
+                   ORDER BY ABS(julianday(match_date) - julianday(?)) LIMIT 1""",
+                (fixture["league"], fixture["home"], fixture["away"],
+                 fixture["kickoff_utc"][:10], fixture["kickoff_utc"][:10],
+                 fixture["kickoff_utc"][:10]),
             ).fetchone()
             if actual is None:
                 continue
             history = history[history["match_date"] < fixture["kickoff_utc"][:10]]
             if len(history) < 100:
                 continue
-            _grade_one(conn, fixture, row, actual["home_goals"], actual["away_goals"], history)
+            _grade_one(conn, fixture, forecast, actual["home_goals"], actual["away_goals"], history)
             graded += 1
 
         national_rows = conn.execute(
-            """SELECT f.*, p.p_home, p.p_draw, p.p_away, p.p_over15, p.p_over25, p.p_btts,
-                          p.markets_json, p.corners_json, p.model_version
-               FROM predictions p JOIN fixtures f ON f.fd_match_id = p.fd_match_id
+            """SELECT f.*
+               FROM fixtures f
                WHERE f.league = 'UNL'
                ORDER BY f.kickoff_utc"""
         ).fetchall()
         national_graded = 0
         for row in national_rows:
             fixture = dict(row)
+            forecast = _eligible_forecast(conn, fixture)
+            if forecast is None:
+                continue
             day = fixture["kickoff_utc"][:10]
             actual = conn.execute(
                 """SELECT home_score, away_score FROM intl_matches
@@ -345,6 +521,6 @@ def grade_predictions() -> None:
                     }
                     for item in international_history
                 ])
-            _grade_one(conn, fixture, row, actual["home_score"], actual["away_score"], training)
+            _grade_one(conn, fixture, forecast, actual["home_score"], actual["away_score"], training)
             national_graded += 1
         print(f"  {graded} club forecasts and {national_graded} Nations League forecasts graded")

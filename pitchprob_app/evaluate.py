@@ -44,6 +44,22 @@ def _validation_status(n: int, model_loss: float, baseline_loss: float) -> str:
     return "unavailable"
 
 
+def _ece_1x2(probs: np.ndarray, actual_idx: np.ndarray, bins: int = 10) -> float:
+    """One-vs-all expected calibration error across the three outcomes."""
+    if len(probs) == 0:
+        return 0.0
+    error = 0.0
+    edges = np.linspace(0.0, 1.0, bins + 1)
+    for outcome in range(3):
+        probabilities = probs[:, outcome]
+        observed = (actual_idx == outcome).astype(float)
+        for low, high in zip(edges[:-1], edges[1:]):
+            mask = (probabilities >= low) & (probabilities < high)
+            if mask.any():
+                error += mask.mean() * abs(observed[mask].mean() - probabilities[mask].mean())
+    return float(error / 3.0)
+
+
 def _market_baseline(df: pd.DataFrame, market: str):
     """Constant (no-model) baseline for a market.
 
@@ -404,6 +420,49 @@ def _run_backtest_league(conn, code: str, df: pd.DataFrame) -> None:
         return
     fdf = pd.DataFrame(all_future)
 
+    probs = np.column_stack([fdf["p_home"], fdf["p_draw"], fdf["p_away"]])
+    actual_idx = np.array([
+        ("H", "D", "A").index(outcome_of(h, a))
+        for h, a in zip(fdf["actual_home"], fdf["actual_away"])
+    ])
+    observed = np.zeros_like(probs)
+    observed[np.arange(len(probs)), actual_idx] = 1.0
+    accuracy = float(np.mean(probs.argmax(axis=1) == actual_idx))
+    brier = float(np.mean(np.sum((probs - observed) ** 2, axis=1) / 3))
+    rps = []
+    for i in range(len(probs)):
+        rps.append(float(sum(
+            (probs[i, :j + 1].sum() - observed[i, :j + 1].sum()) ** 2
+            for j in range(2)
+        ) / 2))
+    rps_model = float(np.mean(rps))
+    base = _market_baseline(df, "1x2")
+    baseline_ll = float(np.mean([-math.log(base[j]) for j in actual_idx]))
+    model_ll = float(np.mean([-math.log(max(probs[i, j], 1e-12)) for i, j in enumerate(actual_idx)]))
+    draw_mask = actual_idx == 1
+    draw_recall = (
+        float(np.mean(probs[draw_mask].argmax(axis=1) == 1))
+        if draw_mask.any() else None
+    )
+    conn.execute(
+        """INSERT OR REPLACE INTO evaluation_runs
+           (competition, model_version, period_start, period_end, n, accuracy, logloss,
+            baseline_logloss, brier, rps, ece, draw_recall, computed_at)
+           VALUES (?, 'dc', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            code, fdf["match_date"].min().strftime("%Y-%m-%d"),
+            fdf["match_date"].max().strftime("%Y-%m-%d"), len(fdf),
+            accuracy, model_ll, baseline_ll, brier, rps_model,
+            _ece_1x2(probs, actual_idx), draw_recall,
+            datetime.now(timezone.utc).isoformat(),
+        ),
+    )
+    print(
+        f"    baseline     n={len(fdf)} accuracy={accuracy:.3f} "
+        f"logloss={model_ll:.4f} brier={brier:.4f} rps={rps_model:.4f} "
+        f"ece={_ece_1x2(probs, actual_idx):.4f}"
+    )
+
     # ---- binary markets ----
     column_for_market = {"over15": "p_over15", "over25": "p_over25", "btts": "p_btts"}
     for market in ("over15", "over25", "btts"):
@@ -416,7 +475,7 @@ def _run_backtest_league(conn, code: str, df: pd.DataFrame) -> None:
         p = fdf[column_for_market[market]].to_numpy(dtype=float)
         loss_m = float(np.mean([_market_loss(p[i], bool(actual[i])) for i in range(len(p))]))
         loss_b = float(np.mean([_market_loss(_market_baseline(df, market), bool(actual[i])) for i in range(len(p))]))
-        n = len(p)
+        n = len(fdf)
         status = _validation_status(n, loss_m, loss_b)
         conn.execute(
             """INSERT OR REPLACE INTO market_validation (competition, market, n, model_loss, baseline_loss, status, computed_at)
@@ -534,3 +593,43 @@ def run_backtest() -> None:
                 continue
             print(f"\n{code} — {competition['name']}: backtest")
             _run_backtest_league(conn, code, df)
+
+
+def run_monitoring() -> None:
+    """Flag material log-loss degradation relative to the immediately prior run."""
+    with connect() as conn:
+        rows = conn.execute(
+            """SELECT competition, model_version, period_end, logloss, baseline_logloss
+               FROM evaluation_runs
+               ORDER BY competition, model_version, period_end"""
+        ).fetchall()
+        by_model: dict[tuple[str, str], list] = {}
+        for row in rows:
+            by_model.setdefault((row["competition"], row["model_version"]), []).append(row)
+
+        flagged = []
+        for key, history in sorted(by_model.items()):
+            if len(history) < 2:
+                continue
+            previous, latest = history[-2], history[-1]
+            if latest["logloss"] is None or previous["logloss"] is None:
+                continue
+            degradation = float(latest["logloss"] - previous["logloss"])
+            if degradation >= 0.05:
+                flagged.append({
+                    "competition": key[0],
+                    "model_version": key[1],
+                    "period_end": latest["period_end"],
+                    "logloss_change": degradation,
+                })
+
+    if not flagged:
+        print("No model monitoring flags.")
+        return
+    print("Monitoring flags:")
+    for flag in flagged:
+        print(
+            f"  {flag['competition']} {flag['model_version']} "
+            f"log loss +{flag['logloss_change']:.4f} at {flag['period_end']} "
+            "(investigate; do not automatically retrain)"
+        )

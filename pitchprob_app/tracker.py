@@ -19,12 +19,21 @@ def tracker_summary(conn) -> dict:
     """Summarize live graded forecasts by league and model version."""
     rows = conn.execute(
         """SELECT f.league, f.kickoff_utc, f.home, f.away,
-                  p.p_home, p.p_draw, p.p_away,
+                  COALESCE(s.p_home, p.p_home) AS p_home,
+                  COALESCE(s.p_draw, p.p_draw) AS p_draw,
+                  COALESCE(s.p_away, p.p_away) AS p_away,
                   g.outcome, g.logloss_1x2, g.base_logloss_1x2,
                   g.brier_1x2, g.rps_1x2, g.model_version
            FROM grades g
            JOIN fixtures f ON f.fd_match_id = g.fd_match_id
-           JOIN predictions p ON p.fd_match_id = g.fd_match_id
+           LEFT JOIN forecast_snapshots s ON s.fd_match_id = g.fd_match_id
+             AND s.created_at = (
+               SELECT s.created_at FROM forecast_snapshots s
+               WHERE s.fd_match_id = g.fd_match_id
+                 AND s.created_at <= f.kickoff_utc
+               ORDER BY s.created_at DESC LIMIT 1
+             )
+           LEFT JOIN predictions p ON p.fd_match_id = g.fd_match_id
            ORDER BY f.kickoff_utc"""
     ).fetchall()
 

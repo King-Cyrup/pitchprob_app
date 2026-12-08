@@ -63,6 +63,7 @@ def status() -> None:
         print(f"Backtest rows: {conn.execute('SELECT COUNT(*) FROM backtest').fetchone()[0]}")
         print(f"Forecast snapshots: {conn.execute('SELECT COUNT(*) FROM forecast_snapshots').fetchone()[0]}")
         print(f"Result revisions: {conn.execute('SELECT COUNT(*) FROM result_revisions').fetchone()[0]}")
+        print(f"Evaluation runs: {conn.execute('SELECT COUNT(*) FROM evaluation_runs').fetchone()[0]}")
 
 
 def teams(league: str | None) -> None:
@@ -87,7 +88,7 @@ def main() -> None:
     parser.add_argument("command", choices=[
         "init-db", "check-access", "load-history", "sync-fixtures", "check-names", "train", "evaluate",
         "predict", "grade", "daily", "status", "teams", "report", "compare-recency", "load-international",
-        "backtest", "compare", "market-check", "tracker"])
+        "backtest", "compare", "market-check", "tracker", "monitor"])
     parser.add_argument("league", nargs="?", help="league code, used by 'teams' and 'report' commands")
     parser.add_argument("--old", default=None, help="old model version for 'compare' command")
     parser.add_argument("--new", default=None, help="new model version for 'compare' command")
@@ -164,6 +165,9 @@ def main() -> None:
         from tracker import tracker_summary
         with connect() as conn:
             print(_json.dumps(tracker_summary(conn), indent=2))
+    elif args.command == "monitor":
+        from evaluate import run_monitoring
+        run_monitoring()
 
 
 def _run_compare(args) -> None:

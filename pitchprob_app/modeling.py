@@ -54,6 +54,49 @@ def forecast(model, home: str, away: str) -> dict:
     }
 
 
+def fit_independent_poisson(df: pd.DataFrame, window_days: int | None = TRAIN_WINDOW_DAYS):
+    if df.empty:
+        raise ValueError("Cannot fit a model without match history.")
+    if window_days is not None:
+        latest = df["match_date"].max()
+        df = df[df["match_date"] >= latest - pd.Timedelta(days=window_days)]
+    weights = pb.models.dixon_coles_weights(df["match_date"], xi=XI)
+    model = pb.models.PoissonGoalsModel(
+        df["home_goals"].values,
+        df["away_goals"].values,
+        df["home"].values,
+        df["away"].values,
+        weights=weights,
+    )
+    model.fit()
+    return model
+
+
+def forecast_independent_poisson(model, home: str, away: str) -> dict:
+    prediction = model.predict(home, away, max_goals=15)
+    grid = np.asarray(prediction.grid, dtype=float)
+    details = summarize_grid(grid)
+    home_goals, away_goals = np.indices(grid.shape)
+    probabilities = (
+        float(grid[home_goals > away_goals].sum()),
+        float(grid[home_goals == away_goals].sum()),
+        float(grid[home_goals < away_goals].sum()),
+    )
+    total = sum(probabilities)
+    normalized = tuple(value / total for value in probabilities)
+    return {
+        "p_home": normalized[0],
+        "p_draw": normalized[1],
+        "p_away": normalized[2],
+        "p_over15": details["over"]["1.5"],
+        "p_over25": details["over"]["2.5"],
+        "p_btts": details["btts"],
+        "grid": details["grid"],
+        "grid_other": details["grid_other"],
+        "full_grid": details["full_grid"],
+    }
+
+
 def recent_weight_share(df: pd.DataFrame, xi: float = XI, days: int = 730) -> float:
     if df.empty:
         return 0.0

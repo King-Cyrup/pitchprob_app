@@ -41,7 +41,8 @@ def _upcoming(conn) -> list[dict]:
     rows = conn.execute(
         """SELECT f.fd_match_id, f.league, f.kickoff_utc, f.home_fd, f.away_fd, f.home, f.away,
                   home_crest.crest_url AS home_crest, away_crest.crest_url AS away_crest,
-                  p.p_home, p.p_draw, p.p_away, p.p_over25, p.p_btts, p.xg_home, p.xg_away, p.created_at
+                  p.p_home, p.p_draw, p.p_away, p.p_over25, p.p_btts, p.xg_home, p.xg_away,
+                  p.created_at, p.markets_json
            FROM fixtures f
            LEFT JOIN team_crests home_crest
              ON home_crest.league = f.league AND home_crest.team_fd = f.home_fd
@@ -54,6 +55,14 @@ def _upcoming(conn) -> list[dict]:
     out = []
     for r in rows:
         d = dict(r)
+        eligibility = {}
+        if d.get("markets_json"):
+            try:
+                eligibility = json.loads(d["markets_json"]).get("eligibility", {})
+            except (TypeError, ValueError, json.JSONDecodeError):
+                eligibility = {}
+        d["confidence"] = eligibility.get("classification", "UNCLASSIFIED")
+        d["recommended_pick"] = eligibility.get("pick")
         d["league_name"] = LEAGUES.get(d["league"], {}).get("name", d["league"])
         d["kickoff_date"] = datetime.strptime(d["kickoff_utc"][:10], "%Y-%m-%d").strftime("%d %b")
         d["home_badge"] = _team_initials(d["home"] or d["home_fd"])
@@ -180,13 +189,19 @@ def _league_accuracy(conn) -> list[dict]:
         """SELECT f.league,
                   COUNT(*) AS n,
                   AVG(CASE WHEN g.outcome =
-                       CASE WHEN p.p_home >= p.p_draw AND p.p_home >= p.p_away THEN 'H'
-                            WHEN p.p_draw >= p.p_away THEN 'D' ELSE 'A' END
+                       CASE WHEN COALESCE(s.p_home,p.p_home) >= COALESCE(s.p_draw,p.p_draw)
+                                 AND COALESCE(s.p_home,p.p_home) >= COALESCE(s.p_away,p.p_away) THEN 'H'
+                            WHEN COALESCE(s.p_draw,p.p_draw) >= COALESCE(s.p_away,p.p_away) THEN 'D' ELSE 'A' END
                        THEN 1.0 ELSE 0.0 END) AS pick_rate,
                   AVG(g.logloss_1x2) AS avg_logloss
            FROM grades g
            JOIN fixtures f ON f.fd_match_id = g.fd_match_id
-           JOIN predictions p ON p.fd_match_id = g.fd_match_id
+           LEFT JOIN forecast_snapshots s ON s.fd_match_id = g.fd_match_id
+             AND s.created_at = (SELECT fs.created_at FROM forecast_snapshots fs
+                                 WHERE fs.fd_match_id = g.fd_match_id
+                                   AND fs.created_at <= f.kickoff_utc
+                                 ORDER BY fs.created_at DESC LIMIT 1)
+           LEFT JOIN predictions p ON p.fd_match_id = g.fd_match_id
            GROUP BY f.league
            ORDER BY f.league"""
     ).fetchall()
@@ -210,12 +225,18 @@ def _matchday_summary(conn) -> list[dict]:
         """SELECT f.matchday,
                   COUNT(*) AS n,
                   SUM(CASE WHEN g.outcome =
-                        CASE WHEN p.p_home >= p.p_draw AND p.p_home >= p.p_away THEN 'H'
-                             WHEN p.p_draw >= p.p_away THEN 'D' ELSE 'A' END
+                        CASE WHEN COALESCE(s.p_home,p.p_home) >= COALESCE(s.p_draw,p.p_draw)
+                                  AND COALESCE(s.p_home,p.p_home) >= COALESCE(s.p_away,p.p_away) THEN 'H'
+                             WHEN COALESCE(s.p_draw,p.p_draw) >= COALESCE(s.p_away,p.p_away) THEN 'D' ELSE 'A' END
                         THEN 1 ELSE 0 END) AS hits
            FROM grades g
            JOIN fixtures f ON f.fd_match_id = g.fd_match_id
-           JOIN predictions p ON p.fd_match_id = g.fd_match_id
+           LEFT JOIN forecast_snapshots s ON s.fd_match_id = g.fd_match_id
+             AND s.created_at = (SELECT fs.created_at FROM forecast_snapshots fs
+                                 WHERE fs.fd_match_id = g.fd_match_id
+                                   AND fs.created_at <= f.kickoff_utc
+                                 ORDER BY fs.created_at DESC LIMIT 1)
+           LEFT JOIN predictions p ON p.fd_match_id = g.fd_match_id
            WHERE f.matchday IS NOT NULL
            GROUP BY f.matchday
            ORDER BY f.matchday DESC
@@ -256,17 +277,32 @@ def _ledger(conn) -> dict:
     summary = dict(row)
     pr = conn.execute(
         """SELECT AVG(CASE WHEN g.outcome =
-                   CASE WHEN p.p_home >= p.p_draw AND p.p_home >= p.p_away THEN 'H'
-                        WHEN p.p_draw >= p.p_away THEN 'D' ELSE 'A' END
+                   CASE WHEN COALESCE(s.p_home,p.p_home) >= COALESCE(s.p_draw,p.p_draw)
+                             AND COALESCE(s.p_home,p.p_home) >= COALESCE(s.p_away,p.p_away) THEN 'H'
+                        WHEN COALESCE(s.p_draw,p.p_draw) >= COALESCE(s.p_away,p.p_away) THEN 'D' ELSE 'A' END
                    THEN 1.0 ELSE 0.0 END)
-           FROM grades g JOIN predictions p ON p.fd_match_id = g.fd_match_id"""
+           FROM grades g JOIN fixtures sf ON sf.fd_match_id = g.fd_match_id
+           LEFT JOIN forecast_snapshots s ON s.fd_match_id = g.fd_match_id
+             AND s.created_at = (SELECT fs.created_at FROM forecast_snapshots fs
+                                 WHERE fs.fd_match_id = g.fd_match_id
+                                   AND fs.created_at <= sf.kickoff_utc
+                                 ORDER BY fs.created_at DESC LIMIT 1)
+           LEFT JOIN predictions p ON p.fd_match_id = g.fd_match_id"""
     ).fetchone()
     summary["pick_rate"] = pr[0]
     recent = conn.execute(
-        """SELECT f.league, f.kickoff_utc, f.home, f.away, p.p_home, p.p_draw, p.p_away,
+        """SELECT f.league, f.kickoff_utc, f.home, f.away,
+                  COALESCE(s.p_home,p.p_home) AS p_home,
+                  COALESCE(s.p_draw,p.p_draw) AS p_draw,
+                  COALESCE(s.p_away,p.p_away) AS p_away,
                   g.home_goals, g.away_goals, g.outcome, g.logloss_1x2
            FROM grades g JOIN fixtures f ON f.fd_match_id = g.fd_match_id
-           JOIN predictions p ON p.fd_match_id = g.fd_match_id
+           LEFT JOIN forecast_snapshots s ON s.fd_match_id = g.fd_match_id
+             AND s.created_at = (SELECT fs.created_at FROM forecast_snapshots fs
+                                 WHERE fs.fd_match_id = g.fd_match_id
+                                   AND fs.created_at <= f.kickoff_utc
+                                 ORDER BY fs.created_at DESC LIMIT 1)
+           LEFT JOIN predictions p ON p.fd_match_id = g.fd_match_id
            ORDER BY f.kickoff_utc DESC LIMIT 20"""
     ).fetchall()
     return {
@@ -893,11 +929,19 @@ def api_insights(source: str = "live") -> dict:
 
     with connect() as conn:
         rows = conn.execute(
-            """SELECT f.league, p.p_home, p.p_draw, p.p_away,
+            """SELECT f.league,
+                      COALESCE(s.p_home,p.p_home) AS p_home,
+                      COALESCE(s.p_draw,p.p_draw) AS p_draw,
+                      COALESCE(s.p_away,p.p_away) AS p_away,
                       g.outcome, g.logloss_1x2, g.base_logloss_1x2
-               FROM predictions p
-               JOIN grades g ON g.fd_match_id = p.fd_match_id
-               JOIN fixtures f ON f.fd_match_id = p.fd_match_id
+               FROM grades g
+               JOIN fixtures f ON f.fd_match_id = g.fd_match_id
+               LEFT JOIN forecast_snapshots s ON s.fd_match_id = g.fd_match_id
+                 AND s.created_at = (SELECT fs.created_at FROM forecast_snapshots fs
+                                     WHERE fs.fd_match_id = g.fd_match_id
+                                       AND fs.created_at <= f.kickoff_utc
+                                     ORDER BY fs.created_at DESC LIMIT 1)
+               LEFT JOIN predictions p ON p.fd_match_id = g.fd_match_id
                ORDER BY f.kickoff_utc"""
         ).fetchall()
         goal_rows = conn.execute(

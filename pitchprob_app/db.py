@@ -52,6 +52,14 @@ CREATE TABLE IF NOT EXISTS predictions (
 CREATE TABLE IF NOT EXISTS forecast_snapshots (
     fd_match_id INTEGER NOT NULL REFERENCES fixtures(fd_match_id),
     created_at TEXT NOT NULL,
+    forecast_id TEXT,
+    kickoff_utc TEXT,
+    competition TEXT,
+    home_team TEXT,
+    away_team TEXT,
+    feature_version TEXT,
+    predicted_score TEXT,
+    confidence TEXT,
     model_trained_at TEXT NOT NULL,
     model_version TEXT NOT NULL,
     p_home REAL NOT NULL,
@@ -114,6 +122,22 @@ CREATE TABLE IF NOT EXISTS market_validation (
     computed_at TEXT NOT NULL,
     PRIMARY KEY (competition, market)
 );
+CREATE TABLE IF NOT EXISTS evaluation_runs (
+    competition TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    accuracy REAL,
+    logloss REAL,
+    baseline_logloss REAL,
+    brier REAL,
+    rps REAL,
+    ece REAL,
+    draw_recall REAL,
+    computed_at TEXT NOT NULL,
+    PRIMARY KEY (competition, model_version, period_start, period_end)
+);
 CREATE INDEX IF NOT EXISTS idx_fixtures_kickoff ON fixtures (kickoff_utc);
 """
 
@@ -156,6 +180,16 @@ def init_db() -> None:
             },
             "backtest": {
                 "model_version": "TEXT NOT NULL DEFAULT 'dc'",
+            },
+            "forecast_snapshots": {
+                "forecast_id": "TEXT",
+                "kickoff_utc": "TEXT",
+                "competition": "TEXT",
+                "home_team": "TEXT",
+                "away_team": "TEXT",
+                "feature_version": "TEXT",
+                "predicted_score": "TEXT",
+                "confidence": "TEXT",
             },
         }
         for table, columns in migrations.items():
