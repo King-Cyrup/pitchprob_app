@@ -18,21 +18,58 @@ class EloRatings:
         return self.r.get((league, home), self.start) + self.home_adv - self.r.get((league, away), self.start)
 
     def update(self, league: str, home: str, away: str, hg: int, ag: int) -> None:
-        a, b = self.r.get((league, home), self.start), self.r.get((league, away), self.start)
-        expected = 1 / (1 + 10 ** (-(a + self.home_adv - b) / 400))
-        score = 1.0 if hg > ag else 0.0 if hg < ag else 0.5
-        margin = math.log(abs(hg - ag) + 1) + 1 if hg != ag else 1.0       # bigger wins move ratings more
-        delta = self.k * margin * (score - expected)
-        self.r[(league, home)], self.r[(league, away)] = a + delta, b - delta
+        self.update_batch([(league, home, away, hg, ag)])
+
+    def update_batch(self, matches) -> None:
+        """Apply one date's results using ratings fixed at the start of that date."""
+        changes = {}
+        for league, home, away, hg, ag in matches:
+            home_key, away_key = (league, home), (league, away)
+            a = self.r.get(home_key, self.start)
+            b = self.r.get(away_key, self.start)
+            expected = 1 / (1 + 10 ** (-(a + self.home_adv - b) / 400))
+            score = 1.0 if hg > ag else 0.0 if hg < ag else 0.5
+            margin = math.log(abs(hg - ag) + 1) + 1 if hg != ag else 1.0
+            delta = self.k * margin * (score - expected)
+            changes[home_key] = changes.get(home_key, 0.0) + delta
+            changes[away_key] = changes.get(away_key, 0.0) - delta
+
+        for team, change in changes.items():
+            self.r[team] = self.r.get(team, self.start) + change
+
+
+def _date_groups(matches: pd.DataFrame):
+    date_column = next((name for name in ("match_date", "date") if name in matches), None)
+    if date_column is None:
+        return (np.array([position]) for position in range(len(matches)))
+    return matches.groupby(date_column, sort=True, dropna=False).indices.values()
+
+
+def _match_values(rows: pd.DataFrame):
+    return [
+        (row.league, row.home, row.away, row.hg, row.ag)
+        for row in rows.itertuples(index=False)
+    ]
+
+
+def fit_ratings(matches: pd.DataFrame) -> EloRatings:
+    """Build final ratings from historical matches without order effects within a date."""
+    elo = EloRatings()
+    for positions in _date_groups(matches):
+        elo.update_batch(_match_values(matches.iloc[positions]))
+    return elo
 
 
 def pre_match_diffs(matches: pd.DataFrame) -> pd.Series:
-    """matches: columns league, home, away, hg, ag, sorted by date. Returns each match's Elo difference before kickoff."""
-    elo, out = EloRatings(), []
-    for r in matches.itertuples():
-        out.append(elo.diff(r.league, r.home, r.away))
-        elo.update(r.league, r.home, r.away, r.hg, r.ag)
-    return pd.Series(out, index=matches.index)
+    """Return pre-match-date Elo differences, independent of input and same-day row order."""
+    elo = EloRatings()
+    diffs = np.empty(len(matches), dtype=float)
+    for positions in _date_groups(matches):
+        rows = matches.iloc[positions]
+        for position, row in zip(positions, rows.itertuples(index=False)):
+            diffs[position] = elo.diff(row.league, row.home, row.away)
+        elo.update_batch(_match_values(rows))
+    return pd.Series(diffs, index=matches.index)
 
 
 class EloMapper:

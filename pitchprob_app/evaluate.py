@@ -265,6 +265,15 @@ def _unl_frame(conn, since: str = "2024-09-01") -> pd.DataFrame:
     return df
 
 
+def _backtest_elo_diffs(df: pd.DataFrame, code: str) -> pd.Series:
+    from elo import pre_match_diffs
+
+    elo_df = df[["match_date", "home", "away", "home_goals", "away_goals"]].copy()
+    elo_df = elo_df.rename(columns={"home_goals": "hg", "away_goals": "ag"})
+    elo_df["league"] = code
+    return pre_match_diffs(elo_df[["match_date", "league", "home", "away", "hg", "ag"]])
+
+
 def _run_backtest_league(conn, code: str, df: pd.DataFrame) -> None:
     """Walk-forward: refit every 28 days, store backtest rows and market_validation."""
     df = df.sort_values("match_date").reset_index(drop=True)
@@ -291,12 +300,9 @@ def _run_backtest_league(conn, code: str, df: pd.DataFrame) -> None:
     # Step 2: pre-compute Elo differences across the whole sorted df (no leakage: each diff
     # is computed before the match it belongs to).
     if not is_national:
-        from elo import pre_match_diffs as _elo_diffs, EloMapper as _EloMapper, blend as _elo_blend
+        from elo import EloMapper as _EloMapper, blend as _elo_blend
         import numpy as _np_elo
-        _elo_df = df[["match_date", "home", "away", "home_goals", "away_goals"]].copy()
-        _elo_df = _elo_df.rename(columns={"home_goals": "hg", "away_goals": "ag"})
-        _elo_df["league"] = code
-        _elo_diffs_series = _elo_diffs(_elo_df[["league", "home", "away", "hg", "ag"]])
+        _elo_diffs_series = _backtest_elo_diffs(df, code)
     else:
         _EloMapper = None
         _elo_blend = None
