@@ -59,6 +59,45 @@ def test_metrics():
     assert modeling.brier_1x2((1.0, 0.0, 0.0), "H") == pytest.approx(0.0)
 
 
+def test_backtest_schema_migrates_to_keep_multiple_model_versions(env):
+    with db.connect() as conn:
+        conn.execute("DROP TABLE backtest")
+        conn.execute(
+            """CREATE TABLE backtest (
+                   competition TEXT NOT NULL,
+                   match_date TEXT NOT NULL,
+                   home TEXT NOT NULL,
+                   away TEXT NOT NULL,
+                   actual_home INTEGER NOT NULL,
+                   actual_away INTEGER NOT NULL,
+                   forecast_json TEXT NOT NULL,
+                   created_at TEXT NOT NULL,
+                   model_version TEXT NOT NULL DEFAULT 'dc',
+                   PRIMARY KEY (competition, match_date, home, away)
+               )"""
+        )
+        conn.execute(
+            """INSERT INTO backtest
+               (competition, match_date, home, away, actual_home, actual_away,
+                forecast_json, created_at, model_version)
+               VALUES ('PL', '2026-01-01', 'A', 'B', 1, 0, '{}', 'now', 'dc')"""
+        )
+
+    db.init_db()
+
+    with db.connect() as conn:
+        conn.execute(
+            """INSERT INTO backtest
+               (competition, match_date, home, away, actual_home, actual_away,
+                forecast_json, created_at, model_version)
+               VALUES ('PL', '2026-01-01', 'A', 'B', 1, 0, '{}', 'now', 'dc_elo50')"""
+        )
+        rows = conn.execute(
+            "SELECT model_version FROM backtest ORDER BY model_version"
+        ).fetchall()
+    assert [row["model_version"] for row in rows] == ["dc", "dc_elo50"]
+
+
 def test_no_pick_and_ensemble_are_normalized():
     uncertain = eligibility.classify(
         {"H": 0.38, "D": 0.34, "A": 0.28},

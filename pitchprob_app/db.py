@@ -197,3 +197,36 @@ def init_db() -> None:
             for name, declaration in columns.items():
                 if name not in present:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
+
+        backtest_pk = [
+            row["name"]
+            for row in sorted(
+                (row for row in conn.execute("PRAGMA table_info(backtest)") if row["pk"]),
+                key=lambda row: row["pk"],
+            )
+        ]
+        if backtest_pk != ["competition", "match_date", "home", "away", "model_version"]:
+            conn.execute(
+                """CREATE TABLE backtest_new (
+                       competition TEXT NOT NULL,
+                       match_date TEXT NOT NULL,
+                       home TEXT NOT NULL,
+                       away TEXT NOT NULL,
+                       actual_home INTEGER NOT NULL,
+                       actual_away INTEGER NOT NULL,
+                       forecast_json TEXT NOT NULL,
+                       created_at TEXT NOT NULL,
+                       model_version TEXT NOT NULL DEFAULT 'dc',
+                       PRIMARY KEY (competition, match_date, home, away, model_version)
+                   )"""
+            )
+            conn.execute(
+                """INSERT INTO backtest_new
+                   (competition, match_date, home, away, actual_home, actual_away,
+                    forecast_json, created_at, model_version)
+                   SELECT competition, match_date, home, away, actual_home, actual_away,
+                          forecast_json, created_at, model_version
+                   FROM backtest"""
+            )
+            conn.execute("DROP TABLE backtest")
+            conn.execute("ALTER TABLE backtest_new RENAME TO backtest")

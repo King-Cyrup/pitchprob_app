@@ -9,7 +9,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import decide, elo, live_update, market_check, recalibrate, season_sim  # noqa: E402
+import decide, elo, evaluate, live_update, market_check, recalibrate, season_sim  # noqa: E402
 
 CLUB_DIR = ROOT / "tests" / "data" / "club"      # real files from the GitHub mirror (see the guide); tests skip if absent
 
@@ -38,6 +38,39 @@ def test_pre_match_elo_never_sees_the_future():
     tampered = m.copy(); tampered.loc[200:, ["hg", "ag"]] = 9      # rewrite match 200 and everything after it
     again = elo.pre_match_diffs(tampered)
     pd.testing.assert_series_equal(base.iloc[:201], again.iloc[:201])   # match 200's own rating difference is unchanged
+
+
+def test_same_day_elo_is_independent_of_result_row_order():
+    matches = pd.DataFrame([
+        {"date": "2026-01-01", "league": "L", "home": "A", "away": "B", "hg": 2, "ag": 0},
+        {"date": "2026-01-01", "league": "L", "home": "C", "away": "D", "hg": 0, "ag": 1},
+        {"date": "2026-01-02", "league": "L", "home": "B", "away": "C", "hg": 1, "ag": 1},
+    ])
+    original_diffs = elo.pre_match_diffs(matches)
+    original_ratings = elo.fit_ratings(matches)
+    reordered = matches.iloc[[2, 1, 0]].reset_index(drop=True)
+    reordered_diffs = elo.pre_match_diffs(reordered)
+    reordered_ratings = elo.fit_ratings(reordered)
+
+    assert original_diffs.iloc[0] == pytest.approx(reordered_diffs.iloc[2])
+    assert original_diffs.iloc[1] == pytest.approx(reordered_diffs.iloc[1])
+    assert original_diffs.iloc[2] == pytest.approx(reordered_diffs.iloc[0])
+    assert original_ratings.r == pytest.approx(reordered_ratings.r)
+
+
+def test_backtest_elo_does_not_use_another_same_day_result():
+    matches = pd.DataFrame([
+        {"match_date": "2026-01-01", "home": "A", "away": "B", "home_goals": 2, "away_goals": 0},
+        {"match_date": "2026-01-01", "home": "B", "away": "C", "home_goals": 1, "away_goals": 0},
+        {"match_date": "2026-01-02", "home": "C", "away": "A", "home_goals": 0, "away_goals": 1},
+    ])
+    original = evaluate._backtest_elo_diffs(matches, "L")
+    changed = matches.copy()
+    changed.loc[0, ["home_goals", "away_goals"]] = [0, 2]
+    revised = evaluate._backtest_elo_diffs(changed, "L")
+
+    assert original.iloc[1] == pytest.approx(revised.iloc[1])
+    assert original.iloc[2] != pytest.approx(revised.iloc[2])
 
 
 def test_mapper_and_blend_give_valid_probabilities():

@@ -68,17 +68,26 @@ def make_predictions() -> None:
             elo_ratings = None
             if USE_ELO_BLEND and competition.get("kind") == "club":
                 try:
-                    from elo import EloRatings, EloMapper, blend
+                    from elo import EloMapper, blend, fit_ratings, pre_match_diffs
                     matches_df = load_matches(conn, code, seasons_to_load())
                     if len(matches_df) >= 100:
-                        elo_ratings = EloRatings()
-                        diffs, res = [], []
-                        for r in matches_df.itertuples():
-                            diffs.append(elo_ratings.diff(code, r.home, r.away))
-                            res.append(0 if r.home_goals > r.away_goals else 2 if r.home_goals < r.away_goals else 1)
-                            elo_ratings.update(code, r.home, r.away, r.home_goals, r.away_goals)
                         import numpy as np
-                        elo_mapper = EloMapper().fit(np.array(diffs), np.array(res))
+                        elo_frame = matches_df[
+                            ["match_date", "home", "away", "home_goals", "away_goals"]
+                        ].rename(columns={"home_goals": "hg", "away_goals": "ag"})
+                        elo_frame["league"] = code
+                        elo_ratings = fit_ratings(elo_frame)
+                        diffs = pre_match_diffs(elo_frame).to_numpy()
+                        results = np.where(
+                            elo_frame["hg"].to_numpy() > elo_frame["ag"].to_numpy(),
+                            0,
+                            np.where(
+                                elo_frame["hg"].to_numpy() < elo_frame["ag"].to_numpy(),
+                                2,
+                                1,
+                            ),
+                        )
+                        elo_mapper = EloMapper().fit(diffs, results)
                 except Exception as _e:
                     elo_mapper = None
 
@@ -116,8 +125,8 @@ def make_predictions() -> None:
                     import numpy as np
                     bt_rows = conn.execute(
                         "SELECT forecast_json, actual_home, actual_away FROM backtest "
-                        "WHERE competition = ? AND model_version = 'dc'",
-                        (code,),
+                        "WHERE competition = ? AND model_version = ?",
+                        (code, "dc_elo50" if elo_mapper is not None else "dc"),
                     ).fetchall()
                     if len(bt_rows) >= 300:
                         raw = []

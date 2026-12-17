@@ -54,7 +54,7 @@ LOCK_MINUTES = 60     # forecasts are frozen this many minutes before kickoff (t
 
 # ── Step feature flags ─────────────────────────────────────────────────────────
 # All start False. Set to True only after `python cli.py compare` says "adopt".
-USE_ELO_BLEND = False        # Step 2: blend Dixon-Coles with Elo ratings (club leagues only)
+USE_ELO_BLEND = True         # Step 2: validated Dixon-Coles/Elo blend (club leagues only)
 USE_PLATT = False            # Step 3: Platt recalibration for Over/Under and BTTS
 USE_NB_CORNERS = False       # Step 5: negative-binomial corner model instead of Poisson
 ELO_BLEND_WEIGHT = 0.5      # Step 2: weight for Elo in the blend (0.35 and 0.5 tested; both adopted)
