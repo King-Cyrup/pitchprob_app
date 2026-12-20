@@ -242,7 +242,77 @@ def _styles() -> None:
           }}
           @media (max-width: 760px) {{
             [data-testid="stSidebar"] {{ min-width: 0; max-width: none; }}
-            [data-testid="stMainBlockContainer"] {{ padding: 16px 16px 32px; }}
+            [data-testid="stMainBlockContainer"] {{ padding: 10px 16px 28px; }}
+            h1 {{ margin-bottom: 10px; font-size: 24px; }}
+            .st-key-app-header [data-testid="stHorizontalBlock"] {{
+              flex-wrap: nowrap !important; align-items: center; gap: 8px;
+            }}
+            .st-key-app-header [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{
+              width: auto !important; min-width: 0 !important; flex: 1 1 0% !important;
+            }}
+            .st-key-app-header [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:last-child {{
+              flex: 0 0 auto !important;
+            }}
+            .st-key-app-header .pp-time {{ font-size: 11px; }}
+            .st-key-matches-title {{ display: none; }}
+            .pp-mobile-summary {{
+              display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center;
+              gap: 12px; margin: 14px 0 12px; padding: 13px 14px;
+              border: 1px solid var(--line); border-radius: 15px; background: var(--surface);
+            }}
+            .pp-mobile-summary-label {{ color: var(--accent); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }}
+            .pp-mobile-summary-title {{ margin-top: 2px; color: var(--ink); font-size: 19px; font-weight: 750; letter-spacing: -.035em; }}
+            .pp-mobile-summary-date {{ margin-top: 2px; color: var(--muted); font-size: 10px; }}
+            .pp-mobile-summary-stat {{ padding-left: 11px; border-left: 1px solid var(--line); }}
+            .pp-mobile-summary-stat strong {{ display: block; color: var(--ink); font-size: 18px; font-weight: 750; line-height: 1.1; }}
+            .pp-mobile-summary-stat span {{ color: var(--muted); font-size: 9px; white-space: nowrap; }}
+            .st-key-date-strip [data-testid="stHorizontalBlock"] {{
+              display: grid !important; grid-template-columns: 38px repeat(3, minmax(0, 1fr)) 38px;
+              align-items: center; gap: 5px; overflow: hidden;
+            }}
+            .st-key-date-strip [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{
+              width: auto !important; min-width: 0 !important; flex: none !important;
+            }}
+            .st-key-date-strip [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(n+5):nth-child(-n+8) {{
+              display: none;
+            }}
+            .st-key-date-strip [class*="st-key-date-arrow-"] div[data-testid="stButton"] > button {{
+              min-width: 36px; min-height: 44px;
+            }}
+            .st-key-date-strip [class*="st-key-date-chip-"] div[data-testid="stButton"] > button {{
+              min-height: 52px; padding: 4px 2px; font-size: 11px;
+            }}
+            .st-key-league-filter-row [data-testid="stHorizontalBlock"] {{
+              flex-wrap: nowrap !important; gap: 7px; overflow-x: auto; padding: 2px 1px 7px;
+              scrollbar-width: none;
+            }}
+            .st-key-league-filter-row [data-testid="stHorizontalBlock"]::-webkit-scrollbar {{ display: none; }}
+            .st-key-league-filter-row [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{
+              width: auto !important; min-width: max-content !important; flex: 0 0 auto !important;
+            }}
+            .st-key-league-filter-row [class*="st-key-league-chip-"] {{ min-width: max-content; }}
+            .st-key-fixture-heading-row [data-testid="stHorizontalBlock"] {{
+              flex-wrap: nowrap !important; align-items: baseline; gap: 8px;
+            }}
+            .st-key-fixture-heading-row [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{
+              width: auto !important; min-width: 0 !important; flex: 1 1 auto !important;
+            }}
+            .st-key-fixture-heading-row [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:last-child {{
+              flex: 0 0 auto !important;
+            }}
+            [class*="st-key-match-row-"] [data-testid="stHorizontalBlock"] {{
+              display: grid !important; grid-template-columns: 48px minmax(0, 1fr) minmax(94px, .82fr) 10px;
+              align-items: center; gap: 6px; flex-wrap: nowrap !important;
+            }}
+            [class*="st-key-match-row-"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{
+              width: auto !important; min-width: 0 !important; flex: none !important;
+            }}
+            [class*="st-key-match-row-"] {{ min-height: 76px; padding: 8px 0; }}
+            [class*="st-key-match-row-"] .pp-team {{ gap: 5px; font-size: 11px; }}
+            [class*="st-key-match-row-"] .pp-team img,
+            [class*="st-key-match-row-"] .pp-badge {{ flex-basis: 24px; width: 24px; height: 24px; }}
+            [class*="st-key-match-row-"] .pp-prob-values {{ gap: 3px; font-size: 9px; }}
+            [class*="st-key-match-row-"] .pp-row-arrow {{ font-size: 13px; }}
             .pp-header-copy {{ display: none; }}
             .pp-rail-note {{ display: none; }}
             .pp-form-team {{ gap: 7px; padding: 0 6px; }}
@@ -267,6 +337,9 @@ def _styles() -> None:
             .pp-results-breakdown {{ grid-template-columns: 150px minmax(0, 1fr); min-height: 190px; }}
             .pp-results-donut {{ width: 140px; padding: 13px; }}
             .pp-results-donut strong {{ font-size: 20px; }}
+          }}
+          @media (min-width: 761px) {{
+            .pp-mobile-summary {{ display: none; }}
           }}
         </style>
         """,
@@ -366,22 +439,23 @@ def _render_sidebar() -> None:
 
 
 def _render_header() -> None:
-    brand, actions = st.columns([1, 0.35], vertical_alignment="center")
-    with brand:
-        st.markdown(
-            '<div class="pp-header"><div><div class="pp-header-brand">PitchProb</div>'
-            '<div class="pp-header-copy">Statistical forecasts. A clear record.</div></div></div>',
-            unsafe_allow_html=True,
-        )
-    with actions:
-        time_col, theme_col = st.columns([1, 0.35], vertical_alignment="center")
-        time_col.markdown('<div class="pp-time" style="text-align:right">Times in UTC</div>', unsafe_allow_html=True)
-        theme_col.button(
-            "☾" if st.session_state.theme == "dark" else "☀",
-            key="theme-toggle",
-            help="Switch color theme",
-            on_click=_toggle_theme,
-        )
+    with st.container(key="app-header"):
+        brand, actions = st.columns([1, 0.35], vertical_alignment="center")
+        with brand:
+            st.markdown(
+                '<div class="pp-header"><div><div class="pp-header-brand">PitchProb</div>'
+                '<div class="pp-header-copy">Statistical forecasts. A clear record.</div></div></div>',
+                unsafe_allow_html=True,
+            )
+        with actions:
+            time_col, theme_col = st.columns([1, 0.35], vertical_alignment="center")
+            time_col.markdown('<div class="pp-time" style="text-align:right">Times in UTC</div>', unsafe_allow_html=True)
+            theme_col.button(
+                "☾" if st.session_state.theme == "dark" else "☀",
+                key="theme-toggle",
+                help="Switch color theme",
+                on_click=_toggle_theme,
+            )
 
 
 def _toggle_theme() -> None:
@@ -399,27 +473,28 @@ def _day_label(day: date, today: date) -> str:
 def _render_date_strip() -> None:
     selected = st.session_state.match_date
     today = datetime.now(timezone.utc).date()
-    cells = st.columns([0.35, *([1] * 7), 0.35], vertical_alignment="center")
-    with cells[0]:
-        with st.container(key="date-arrow-prev"):
-            st.button("‹", key="date-prev", help="Previous day", on_click=_set_date,
-                      args=(selected - timedelta(days=1),))
-    for offset, cell in enumerate(cells[1:8]):
-        day = selected + timedelta(days=offset)
-        with cell:
-            with st.container(key=f"date-chip-{day.isoformat()}"):
-                st.button(
-                    f"{_day_label(day, today)}\n{day.strftime('%b')} {day.day}",
-                    key=f"date-{day.isoformat()}",
-                    type="primary" if day == selected else "secondary",
-                    use_container_width=True,
-                    on_click=_set_date,
-                    args=(day,),
-                )
-    with cells[8]:
-        with st.container(key="date-arrow-next"):
-            st.button("›", key="date-next", help="Next day", on_click=_set_date,
-                      args=(selected + timedelta(days=1),))
+    with st.container(key="date-strip"):
+        cells = st.columns([0.35, *([1] * 7), 0.35], vertical_alignment="center")
+        with cells[0]:
+            with st.container(key="date-arrow-prev"):
+                st.button("‹", key="date-prev", help="Previous day", on_click=_set_date,
+                          args=(selected - timedelta(days=1),))
+        for offset, cell in enumerate(cells[1:8]):
+            day = selected + timedelta(days=offset)
+            with cell:
+                with st.container(key=f"date-chip-{day.isoformat()}"):
+                    st.button(
+                        f"{_day_label(day, today)}\n{day.strftime('%b')} {day.day}",
+                        key=f"date-{day.isoformat()}",
+                        type="primary" if day == selected else "secondary",
+                        use_container_width=True,
+                        on_click=_set_date,
+                        args=(day,),
+                    )
+        with cells[8]:
+            with st.container(key="date-arrow-next"):
+                st.button("›", key="date-next", help="Next day", on_click=_set_date,
+                          args=(selected + timedelta(days=1),))
 
 
 def _render_league_filter(fixtures: list[dict]) -> None:
@@ -431,32 +506,33 @@ def _render_league_filter(fixtures: list[dict]) -> None:
         (code, league["name"], counts.get(code, 0), league.get("emblem_url"))
         for code, league in LEAGUES.items()
     )
-    columns = st.columns([0.55, 1.12, 0.82, 0.95, 1.05, 0.82, 1.32, 1.45])
-    for (code, name, count, emblem_url), column in zip(choices, columns):
-        with column:
-            with st.container(key=f"league-chip-{code}"):
-                icon_col, label_col = st.columns([0.22, 1], vertical_alignment="center")
-                if emblem_url:
-                    icon_col.markdown(
-                        f'<img src="{_safe(emblem_url)}" alt="" width="20" height="20" '
-                        'style="object-fit:contain">',
-                        unsafe_allow_html=True,
+    with st.container(key="league-filter-row"):
+        columns = st.columns([0.55, 1.12, 0.82, 0.95, 1.05, 0.82, 1.32, 1.45])
+        for (code, name, count, emblem_url), column in zip(choices, columns):
+            with column:
+                with st.container(key=f"league-chip-{code}"):
+                    icon_col, label_col = st.columns([0.22, 1], vertical_alignment="center")
+                    if emblem_url:
+                        icon_col.markdown(
+                            f'<img src="{_safe(emblem_url)}" alt="" width="20" height="20" '
+                            'style="object-fit:contain">',
+                            unsafe_allow_html=True,
+                        )
+                    elif code == "all":
+                        icon_col.markdown(
+                            '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" '
+                            'style="fill:none;stroke:currentColor;stroke-width:1.6">'
+                            '<circle cx="12" cy="12" r="9"/><path d="m12 7 3 2-1 4h-4l-1-4 3-2zm-6 2 4 2'
+                            'm8 0 4-2m-9 7 2 4m7-4-2 4"/></svg>',
+                            unsafe_allow_html=True,
+                        )
+                    label_col.button(
+                        f"{name}  {count}",
+                        key=f"league-{code}",
+                        type="primary" if st.session_state.selected_league == code else "secondary",
+                        use_container_width=True,
+                        on_click=lambda selected=code: setattr(st.session_state, "selected_league", selected),
                     )
-                elif code == "all":
-                    icon_col.markdown(
-                        '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" '
-                        'style="fill:none;stroke:currentColor;stroke-width:1.6">'
-                        '<circle cx="12" cy="12" r="9"/><path d="m12 7 3 2-1 4h-4l-1-4 3-2zm-6 2 4 2'
-                        'm8 0 4-2m-9 7 2 4m7-4-2 4"/></svg>',
-                        unsafe_allow_html=True,
-                    )
-                label_col.button(
-                    f"{name}  {count}",
-                    key=f"league-{code}",
-                    type="primary" if st.session_state.selected_league == code else "secondary",
-                    use_container_width=True,
-                    on_click=lambda selected=code: setattr(st.session_state, "selected_league", selected),
-                )
 
 
 def _render_match_row(match: dict) -> None:
@@ -703,11 +779,25 @@ def _render_match_detail(match: dict | None) -> None:
 
 
 def _render_matches() -> None:
-    st.title("Matches")
-    _render_date_strip()
+    with st.container(key="matches-title"):
+        st.title("Matches")
     selected_day = st.session_state.match_date.isoformat()
     data = load_dashboard(selected_day)
     day_fixtures = data["matches"]
+    competitions = len({item["league"] for item in day_fixtures})
+    display_day = st.session_state.match_date
+    today = datetime.now(timezone.utc).date()
+    st.markdown(
+        '<section class="pp-mobile-summary">'
+        f'<div><div class="pp-mobile-summary-label">{_safe(_day_label(display_day, today))}</div>'
+        f'<div class="pp-mobile-summary-title">Matches</div>'
+        f'<div class="pp-mobile-summary-date">{display_day:%A, %d %B %Y}</div></div>'
+        f'<div class="pp-mobile-summary-stat"><strong>{len(day_fixtures)}</strong><span>Matches</span></div>'
+        f'<div class="pp-mobile-summary-stat"><strong>{competitions}</strong><span>Competitions</span></div>'
+        '</section>',
+        unsafe_allow_html=True,
+    )
+    _render_date_strip()
     _render_league_filter(day_fixtures)
     with st.container(key="matches-gap"):
         pass
@@ -726,9 +816,10 @@ def _render_matches() -> None:
 
     list_col, detail_col = st.columns([1.55, 0.9], gap="large")
     with list_col:
-        heading, count = st.columns([1, 0.4])
-        heading.subheader("Fixtures")
-        count.caption(f"{len(visible)} {'match' if len(visible) == 1 else 'matches'}")
+        with st.container(key="fixture-heading-row"):
+            heading, count = st.columns([1, 0.4])
+            heading.subheader("Fixtures")
+            count.caption(f"{len(visible)} {'match' if len(visible) == 1 else 'matches'}")
         if not visible:
             st.markdown(
                 '<div class="pp-empty"><strong>No matches on this day.</strong>'
