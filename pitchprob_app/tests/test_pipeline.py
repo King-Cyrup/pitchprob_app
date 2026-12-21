@@ -1378,3 +1378,142 @@ def test_scheduler_lineup_refresh_job_end_to_end(env, monkeypatch):
     assert normalized["fixture_id"] == 19146701
     # The real scheduler._utcnow is restored automatically by monkeypatch.
 
+
+def _insert_ai_graded(
+    match_id: int,
+    *,
+    created: str,
+    kickoff: str = "2026-12-30T15:00:00Z",
+    original: dict[str, float],
+    final: dict[str, float],
+    home_goals: int,
+    away_goals: int,
+):
+    """An AI-assisted snapshot version plus its grade — one paired observation."""
+    probs = lambda p: json.dumps(p, separators=(",", ":"))
+    with db.connect() as conn:
+        conn.execute(
+            """INSERT INTO fixtures
+               (fd_match_id, league, season, kickoff_utc, status, home_fd, away_fd,
+                home, away, updated_at)
+               VALUES (?, 'PL', '2026-2027', ?, 'FINISHED', 'Arsenal FC', 'Chelsea FC',
+                       'Arsenal', 'Chelsea', ?)
+               ON CONFLICT(fd_match_id) DO UPDATE SET status = excluded.status""",
+            (match_id, kickoff, created),
+        )
+        conn.execute(
+            """INSERT INTO forecast_snapshots
+               (fd_match_id, created_at, forecast_id, kickoff_utc, competition,
+                home_team, away_team, model_trained_at, model_version,
+                p_home, p_draw, p_away, p_over25, p_btts, xg_home, xg_away,
+                original_probabilities_json, ai_probabilities_json,
+                final_probabilities_json, ai_analysis_id, no_pick)
+               VALUES (?, ?, ?, ?, 'PL', 'Arsenal', 'Chelsea', ?, 'dc',
+                       ?, ?, ?, 0.55, 0.5, 1.7, 1.1, ?, ?, ?, 'an-8400', 0)
+               ON CONFLICT(fd_match_id, created_at) DO NOTHING""",
+            (match_id, created, f"ai-{match_id}", kickoff, created,
+             original["H"], original["D"], original["A"],
+             probs(original), probs(final), probs(final)),
+        )
+        conn.execute(
+            """INSERT INTO grades
+               (fd_match_id, home_goals, away_goals, outcome, logloss_1x2, rps_1x2,
+                logloss_over25, logloss_btts, base_logloss_1x2, graded_at)
+               VALUES (?, ?, ?, ?, 0.5, 0.3, 0.5, 0.5, 1.1, ?)
+               ON CONFLICT(fd_match_id) DO NOTHING""",
+            (match_id, home_goals, away_goals,
+             "H" if home_goals > away_goals else ("D" if home_goals == away_goals else "A"),
+             created),
+        )
+
+
+def _probs(h, d, a):
+    return {"H": h, "D": d, "A": a}
+
+
+def test_challenger_compare_verdicts(env):
+    import challenger
+
+    # No data yet.
+    empty = challenger.compare_records()
+    assert empty["n"] == 0 and empty["verdict"] == "insufficient_data"
+
+    # Small sample: AI clearly better, but n < 500 -> insufficient_data.
+    for i in range(20):
+        _insert_ai_graded(
+            8500 + i, created=f"2026-12-2{i // 10}T0{i % 10}:00:00Z",
+            original=_probs(0.4, 0.3, 0.3), final=_probs(0.7, 0.2, 0.1),
+            home_goals=2, away_goals=0,
+        )
+    small = challenger.compare_records()
+    assert small["n"] == 20
+    assert small["delta"] < 0  # AI strictly better on these
+    assert small["verdict"] == "insufficient_data"
+
+    # 500 observations where AI improves every prediction -> candidate_promotion.
+    # Two prob variants keep the paired deltas from having zero variance.
+    with db.connect() as conn:
+        conn.execute("DELETE FROM forecast_snapshots WHERE fd_match_id BETWEEN 8500 AND 9099")
+        conn.execute("DELETE FROM grades WHERE fd_match_id BETWEEN 8500 AND 9099")
+        conn.execute("DELETE FROM fixtures WHERE fd_match_id BETWEEN 8500 AND 9099")
+    for i in range(500):
+        better = i % 2 == 0
+        _insert_ai_graded(
+            8600 + i, created="2026-12-20T12:00:00Z",
+            original=_probs(0.4, 0.3, 0.3) if better else _probs(0.42, 0.28, 0.3),
+            final=_probs(0.7, 0.2, 0.1) if better else _probs(0.66, 0.22, 0.12),
+            home_goals=2, away_goals=0,
+        )
+    better = challenger.compare_records()
+    assert better["n"] == 500
+    assert better["delta"] < -challenger.MIN_GAIN
+    assert better["t_stat"] > challenger.MIN_T_STAT
+    assert better["verdict"] == "candidate_promotion"
+    assert any(e["competition"] == "PL" for e in better["by_competition"])
+
+    challenger.record_evaluation(better)
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT verdict, n FROM challenger_evaluations ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    assert row["verdict"] == "candidate_promotion" and row["n"] == 500
+
+    # Wipe and rebuild: AI worse everywhere -> no_gain, even with enough n.
+    with db.connect() as conn:
+        conn.execute("DELETE FROM forecast_snapshots WHERE fd_match_id BETWEEN 8500 AND 9099")
+        conn.execute("DELETE FROM grades WHERE fd_match_id BETWEEN 8500 AND 9099")
+        conn.execute("DELETE FROM fixtures WHERE fd_match_id BETWEEN 8500 AND 9099")
+    for i in range(500):
+        worse = i % 2 == 0
+        _insert_ai_graded(
+            8600 + i, created="2026-12-20T12:00:00Z",
+            original=_probs(0.7, 0.2, 0.1) if worse else _probs(0.66, 0.22, 0.12),
+            final=_probs(0.4, 0.3, 0.3) if worse else _probs(0.42, 0.28, 0.3),
+            home_goals=2, away_goals=0,
+        )
+    worse = challenger.compare_records()
+    assert worse["verdict"] == "no_gain"
+    assert worse["delta"] > 0
+
+    # Scheduler job wiring: returns ok with the comparison detail.
+    with db.connect() as conn:
+        conn.execute("DELETE FROM challenger_evaluations")
+    ok, detail = challenger.run_challenger_evaluation(record=True)
+    assert ok is True and "no_gain" in detail
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM challenger_evaluations").fetchone()[0] == 1
+
+
+def test_scheduler_includes_challenger_job(env):
+    import scheduler
+
+    assert "challenger_evaluation" in scheduler.JOB_RUNNERS
+    calls: list[str] = []
+    runners = dict(scheduler.JOB_RUNNERS)
+    runners["challenger_evaluation"] = lambda: (calls.append("x") or (True, "ok"))
+    runners = {k: (lambda: (True, "ok")) if k != "challenger_evaluation" else runners["challenger_evaluation"]
+               for k in scheduler.JOB_RUNNERS}
+    results = scheduler.tick(now=datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc), runners=runners)
+    statuses = {r["job"]: r["status"] for r in results}
+    assert statuses["challenger_evaluation"] == "ok"
+

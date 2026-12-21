@@ -7,10 +7,12 @@ Jobs, each with a minimum interval between successful runs:
 - ``lineup_refresh``   resolve upcoming fixtures against SportMonks and cache
                        per-match lineup/sidelined evidence so AI analysis has
                        it (defaults to every 12h)
-- ``ai_batch``         analyze eligible upcoming fixtures (``ai_pipeline`` is
-                       idempotent and re-bills nothing for cached analyses;
-                       the Grok client enforces the daily/spend caps)
-- ``monitoring``       model monitoring (defaults to weekly)
+- ``ai_batch``               analyze eligible upcoming fixtures (``ai_pipeline`` is
+                             idempotent and re-bills nothing for cached analyses;
+                             the Grok client enforces the daily/spend caps)
+- ``challenger_evaluation``  paired champion vs AI-assisted comparison over graded
+                             out-of-sample snapshots, recorded as history (§12.4)
+- ``monitoring``             model monitoring (defaults to weekly)
 
 Duplicate prevention: a lock file (stale after 24h) allows one scheduler
 process; ``scheduler_state`` records the last success/attempt per job so
@@ -310,6 +312,7 @@ JOB_INTERVALS: dict[str, float] = {
     "daily_pipeline": 24 * 60,      # minutes
     "lineup_refresh": config.SCHEDULER_LINEUP_MINUTES,
     "ai_batch": config.SCHEDULER_AI_BATCH_MINUTES,
+    "challenger_evaluation": config.SCHEDULER_CHALLENGER_MINUTES,
     "monitoring": config.SCHEDULER_MONITORING_MINUTES,
 }
 
@@ -321,10 +324,17 @@ def _run_daily_pipeline_job() -> tuple[bool, str]:
     return True, "pipeline complete"
 
 
+def _run_challenger_job() -> tuple[bool, str]:
+    import challenger
+
+    return challenger.run_challenger_evaluation()
+
+
 JOB_RUNNERS: dict[str, Callable[[], tuple[bool, str]]] = {
     "daily_pipeline": _run_daily_pipeline_job,
     "lineup_refresh": run_lineup_refresh,
     "ai_batch": run_ai_batch,
+    "challenger_evaluation": _run_challenger_job,
     "monitoring": run_monitoring_job,
 }
 

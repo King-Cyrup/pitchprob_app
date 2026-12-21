@@ -95,7 +95,7 @@ def main() -> None:
         "init-db", "check-access", "load-history", "sync-fixtures", "check-names", "train", "evaluate",
         "predict", "grade", "daily", "status", "teams", "report", "compare-recency", "load-international",
         "backtest", "compare", "market-check", "tracker", "monitor", "ai-analyze", "ai-status",
-        "scheduler"])
+        "challenger", "scheduler"])
     parser.add_argument("league", nargs="?", help="league code, used by 'teams' and 'report' commands")
     parser.add_argument("--old", default=None, help="old model version for 'compare' command")
     parser.add_argument("--new", default=None, help="new model version for 'compare' command")
@@ -135,6 +135,14 @@ def main() -> None:
             raise SystemExit(
                 f"{failed} stage(s) failed: {', '.join(errored)} — see errors above."
             )
+    elif args.command == "challenger":
+        import challenger
+
+        result = challenger.compare_records()
+        print(challenger.format_report(result))
+        if result["n"] > 0:
+            challenger.record_evaluation(result)
+            print("\nRecorded to challenger_evaluations history.")
     elif args.command == "scheduler":
         from scheduler import run_forever, run_once
 

@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS evaluation_runs (
 CREATE INDEX IF NOT EXISTS idx_fixtures_kickoff ON fixtures (kickoff_utc);
 """
 
-# AI-era tables (Phase 2-6). Kept separate from SCHEMA so every connect() can
+# AI-era tables (Phases 2-8). Kept separate from SCHEMA so every connect() can
 # ensure them idempotently — DBs created before the AI integration, refreshed
 # DBs, and fresh checkouts all get them without running init_db().
 AI_SCHEMA = """
@@ -180,6 +180,17 @@ CREATE TABLE IF NOT EXISTS provider_cache (
     expires_at TEXT NOT NULL,
     payload_json TEXT NOT NULL,
     PRIMARY KEY (provider, cache_key)
+);
+CREATE TABLE IF NOT EXISTS challenger_evaluations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    champion_logloss REAL,
+    ai_logloss REAL,
+    delta REAL,
+    t_stat REAL,
+    verdict TEXT NOT NULL,
+    by_competition_json TEXT
 );
 """
 

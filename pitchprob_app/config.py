@@ -62,6 +62,7 @@ SPORTMONKS_API_BASE_URL = os.environ.get(
 SCHEDULER_TICK_MINUTES = int(os.environ.get("SCHEDULER_TICK_MINUTES", "30"))
 SCHEDULER_AI_BATCH_MINUTES = int(os.environ.get("SCHEDULER_AI_BATCH_MINUTES", "60"))
 SCHEDULER_LINEUP_MINUTES = int(os.environ.get("SCHEDULER_LINEUP_MINUTES", "720"))
+SCHEDULER_CHALLENGER_MINUTES = int(os.environ.get("SCHEDULER_CHALLENGER_MINUTES", "1440"))
 SCHEDULER_MONITORING_MINUTES = int(os.environ.get("SCHEDULER_MONITORING_MINUTES", str(7 * 24 * 60)))
 
 XI = 0.0019           # time-decay rate in Dixon-Coles weighting; emphasises recent results
