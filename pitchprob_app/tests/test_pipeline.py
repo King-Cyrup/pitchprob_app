@@ -1036,3 +1036,180 @@ def test_teams_command(env, capsys):
     assert "Man City" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         cli.teams(None)
+
+
+def _insert_snapshot_match(
+    match_id: int,
+    kickoff: str = "2026-12-30T15:00:00Z",
+    created: str = "2026-12-20T12:00:00Z",
+):
+    """Fixture + prediction + base (pre-AI) forecast snapshot, predict-style."""
+    with db.connect() as conn:
+        conn.execute(
+            """INSERT INTO fixtures
+               (fd_match_id, league, season, kickoff_utc, status, home_fd, away_fd,
+                home, away, updated_at)
+               VALUES (?, 'PL', '2026-2027', ?, 'TIMED', 'Arsenal FC', 'Chelsea FC',
+                       'Arsenal', 'Chelsea', ?)""",
+            (match_id, kickoff, created),
+        )
+        conn.execute(
+            """INSERT INTO predictions
+               (fd_match_id, created_at, model_trained_at, p_home, p_draw, p_away,
+                p_over15, p_over25, p_btts, xg_home, xg_away, model_version)
+               VALUES (?, ?, ?, 0.50, 0.25, 0.25, 0.80, 0.55, 0.50, 1.8, 1.1, 'dc')""",
+            (match_id, created, created),
+        )
+        conn.execute(
+            """INSERT INTO forecast_snapshots
+               (fd_match_id, created_at, forecast_id, kickoff_utc, competition,
+                home_team, away_team, feature_version, predicted_score, confidence,
+                model_trained_at, model_version, p_home, p_draw, p_away,
+                p_over15, p_over25, p_btts, xg_home, xg_away,
+                markets_json, corners_json, original_probabilities_json,
+                ai_probabilities_json, final_probabilities_json, ai_analysis_id, no_pick)
+               VALUES (?, ?, ?, ?, 'PL', 'Arsenal', 'Chelsea', 'dc-v1', '"2-1"', 'HIGH',
+                       ?, 'dc', 0.50, 0.25, 0.25, 0.80, 0.55, 0.50, 1.8, 1.1,
+                       NULL, NULL, ?, NULL, NULL, NULL, 0)""",
+            (match_id, created, f"base-{match_id}", kickoff, created,
+             json.dumps({"H": 0.5, "D": 0.25, "A": 0.25}, separators=(",", ":"))),
+        )
+
+
+def _retain_analysis(payload):
+    return {
+        "match_id": payload["match_id"],
+        "analysis_timestamp": "2026-12-29T12:00:00Z",
+        "evidence_summary": "Limited pre-cutoff evidence only.",
+        "supporting_factors": ["Home form"],
+        "challenging_factors": [],
+        "draw_observations": "No verified draw evidence.",
+        "missing_or_uncertain": payload["missing_or_uncertain"],
+        "suggested_adjustment": None,
+        "adjustment_explanation": "No verified evidence supports an adjustment.",
+        "analysis_confidence": "low",
+        "source_references": [],
+        "recommendation": "retain",
+    }
+
+
+def test_ai_decision_persists_immutable_snapshot_version(env):
+    import ai_pipeline
+
+    _insert_snapshot_match(8301)
+    monkey_analysis = type("FakeGrok", (), {"analyze_match": staticmethod(_retain_analysis)})()
+
+    first = ai_pipeline.record_decision(8301, client=monkey_analysis)
+    assert first["analysis_reused"] is False
+    assert first["snapshot_forecast_id"] is not None
+    assert first["decision"]["no_pick"] is True  # injury/lineup evidence unavailable
+
+    with db.connect() as conn:
+        rows = conn.execute(
+            """SELECT forecast_id, ai_analysis_id, no_pick, ai_probabilities_json,
+                      final_probabilities_json, original_probabilities_json,
+                      kickoff_utc, home_team, model_version
+               FROM forecast_snapshots WHERE fd_match_id = 8301
+               ORDER BY created_at"""
+        ).fetchall()
+    assert len(rows) == 2
+    base, versioned = rows
+    # Base snapshot untouched.
+    assert base["forecast_id"] == "base-8301"
+    assert base["ai_analysis_id"] is None and base["no_pick"] == 0
+    # New version carries the decision, never mutated afterwards.
+    assert versioned["forecast_id"] == first["snapshot_forecast_id"]
+    assert versioned["ai_analysis_id"] == first["analysis_id"]
+    assert versioned["no_pick"] == 1
+    assert versioned["ai_probabilities_json"] is None  # recommendation was retain
+    assert json.loads(versioned["final_probabilities_json"]) == {"H": 0.5, "D": 0.25, "A": 0.25}
+    assert versioned["kickoff_utc"] == "2026-12-30T15:00:00Z"
+    assert versioned["home_team"] == "Arsenal"
+
+    # Idempotent: re-recording reuses the analysis and creates no new version.
+    second = ai_pipeline.record_decision(8301, client=monkey_analysis)
+    assert second["analysis_reused"] is True
+    assert second["snapshot_forecast_id"] == first["snapshot_forecast_id"]
+    with db.connect() as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM forecast_snapshots WHERE fd_match_id = 8301"
+        ).fetchone()[0] == 2
+
+
+def test_ai_batch_skips_cached_and_stops_on_usage_limit(env, monkeypatch):
+    import ai_grok
+    import ai_pipeline
+
+    for mid, hour in ((8302, 12), (8303, 15), (8304, 17)):
+        _insert_snapshot_match(mid, kickoff=f"2026-12-30T{hour:02d}:00:00Z")
+
+    class LimitedGrok:
+        calls = 0
+
+        @classmethod
+        def analyze_match(cls, payload):
+            cls.calls += 1
+            if cls.calls >= 2:
+                raise ai_grok.GrokUsageLimitError("Daily Grok request limit reached (13).")
+            return _retain_analysis(payload)
+
+    summary = ai_pipeline.run_batch(client=LimitedGrok)
+    assert summary["analyzed"] == [8302]
+    assert summary["failed"] == []
+    assert summary["stopped"] is not None and "limit" in summary["stopped"].lower()
+
+    # Second pass: the cached match must not be billed again; the others hit
+    # the usage limit and stop the batch.
+    class LimitGrok:
+        billed = []
+
+        @classmethod
+        def analyze_match(cls, payload):
+            cls.billed.append(int(payload["match_id"]))
+            raise ai_grok.GrokUsageLimitError("Daily Grok request limit reached (13).")
+
+    second = ai_pipeline.run_batch(client=LimitGrok)
+    assert second["skipped_cached"] == [8302]
+    assert second["analyzed"] == []
+    assert LimitGrok.billed == [8303]  # 8302 never re-billed; batch halts at first limit error
+    assert second["stopped"] is not None and "limit" in second["stopped"].lower()
+
+
+def test_ai_batch_continues_after_per_match_request_error(env):
+    import ai_grok
+    import ai_pipeline
+
+    for mid, hour in ((8312, 12), (8313, 15)):
+        _insert_snapshot_match(mid, kickoff=f"2026-12-30T{hour:02d}:00:00Z")
+
+    class FlakyGrok:
+        @staticmethod
+        def analyze_match(payload):
+            if int(payload["match_id"]) == 8312:
+                raise ai_grok.GrokRequestError("upstream timeout")
+            return _retain_analysis(payload)
+
+    summary = ai_pipeline.run_batch(client=FlakyGrok)
+    assert [f["match_id"] for f in summary["failed"]] == [8312]
+    assert summary["analyzed"] == [8313]
+    assert summary["stopped"] is None
+
+
+def test_cli_ai_analyze_persists_decision(env, capsys, monkeypatch):
+    import ai_intelligence
+    import cli
+
+    _insert_snapshot_match(8321)
+    monkeypatch.setattr(ai_intelligence, "GrokClient", lambda **kwargs: type(
+        "FakeGrok", (), {"analyze_match": staticmethod(_retain_analysis)})())
+
+    cli._run_ai_analyze(8321)
+    out = capsys.readouterr().out
+    assert "NO PICK:                True" in out
+    assert "Snapshot forecast ID: " in out and "(none" not in out.split("Snapshot forecast ID:")[1][:40]
+
+    with db.connect() as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM forecast_snapshots WHERE ai_analysis_id IS NOT NULL"
+        ).fetchone()[0] == 1
+

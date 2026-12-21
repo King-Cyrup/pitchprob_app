@@ -26,7 +26,21 @@ Phase 7: API & System Integration — code-complete; live Grok validation blocke
 - **Repo merge conflict resolution**: Completed (2026-12-21). Merge of 75db24b (2026-12-20 data refresh) resolved by taking theirs: fresher models (trained 2026-12-20), 555 fixtures (12 upcoming), identical schemas.
 
 ## In Progress
-- Live Grok validation (Step 2): needs xAI credits topped up. Everything up to the HTTP call verified; tests cover the full path with mocked Grok.
+- Live Grok validation (Step 2): deferred until xAI credits are added. When credits land, run `python cli.py ai-analyze 560701` (Chelsea v Aston Villa, 2026-12-21 20:00 UTC) or `python cli.py ai-analyze --all` for the full slate; everything up to the HTTP call is verified, and mocked tests cover the full path.
+
+## Completed
+- **Phase 1: Repository & Architecture Audit**: Completed.
+- **Phase 2: Grok Integration (`ai_grok.py`)**: Completed. Daily request limit (13), monthly spend limit ($5), caching, token tracking, `api_usage` logging (verified: failed call logged with HTTP_403).
+- **Phase 3: AI Intelligence Engine (`ai_intelligence.py`)**: Completed.
+- **Phase 4: Model Integration (`ensemble.py`, `decide.py`)**: Completed.
+- **Phase 5: Decision engine (`decision_engine.py`)**: Completed.
+- **SportMonks Adapter (`sportmonks.py`)**: Completed.
+- **Database Schema Migrations (`db.py`)**: Completed. `connect()` now self-heals AI-era tables (`api_usage`, `ai_analyses`, `provider_cache`) idempotently on every connection, so pre-AI/refreshed DBs work without `init_db()`.
+- **Phase 7 implementation & tests**: Completed (2026-12-21). All six Section 13 endpoints, CLI `ai-analyze`/`ai-status`, snapshot AI columns, SportMonks context hookup verified in working tree; full suite green.
+- **Repo merge conflict resolution**: Completed (2026-12-21). Merge of 75db24b (2026-12-20 data refresh) resolved by taking theirs: fresher models (trained 2026-12-20), 555 fixtures (12 upcoming), identical schemas.
+- **Phase 2-7 committed**: Completed (2026-12-21, commit `aeca52b`, 18 files).
+- **AI pipeline glue (`ai_pipeline.py`)**: Completed (2026-12-21). Implements design §10.1: `record_decision()` reuses the completed analysis for the current forecast cutoff (no re-billing), gates it through the decision engine, and persists the decision as a NEW immutable `forecast_snapshots` row (idempotent per `ai_analysis_id`; base rows never mutated). `run_batch()` / `eligible_matches()` analyze all eligible upcoming fixtures, skip cached analyses, stop the whole batch on usage-limit/configuration errors, and continue past per-match request errors.
+- **Pipeline wiring**: Completed (2026-12-21). `POST /api/ai/analyze/{match_id}` now persists decisions via `ai_pipeline.record_decision` (response adds `snapshot_forecast_id`); CLI `ai-analyze` persists decisions and gained `--all` for batch analysis of the eligible slate. Tests: 60 passed, 1 skipped (new tests for snapshot versioning/immutability, batch skip/stop semantics, per-match failure isolation, CLI persistence).
 
 ## Next Up
 - Phase 8: Production Hardening, Next.js frontend AI analysis UI components, and automated continuous walk-forward evaluation.
@@ -37,7 +51,7 @@ Phase 7: API & System Integration — code-complete; live Grok validation blocke
 ## Architecture Decisions
 - **AI Authority Gated**: Grok is an advisory contextual analysis service, never an unrestricted probability generator. All outputs must pass the deterministic decision engine.
 - **Data Quality & Cutoff Protection**: Features and AI context strictly use data timestamped prior to kickoff (`cutoff < kickoff`).
-- **Immutable Snapshots**: Predictions are snapshotted before kickoff and never mutated; grading strictly evaluates snapshots against verified match outcomes.
+- **Immutable Snapshots**: Predictions are snapshotted before kickoff and never mutated; grading strictly evaluates snapshots against verified match outcomes. AI decisions are recorded as NEW snapshot versions keyed to their `ai_analysis_id` (idempotent); grading automatically selects the latest pre-kickoff version.
 - **Conservative Gating**: Incomplete evidence or model disagreement < 0.40 triggers NO PICK. Max AI probability adjustment is capped at 0.05.
 - **Self-healing schema**: `db.connect()` applies idempotent AI-era `CREATE TABLE IF NOT EXISTS` migrations so any consumer (API, Streamlit, CLI) works on DBs predating the AI integration.
 

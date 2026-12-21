@@ -98,6 +98,8 @@ def main() -> None:
     parser.add_argument("league", nargs="?", help="league code, used by 'teams' and 'report' commands")
     parser.add_argument("--old", default=None, help="old model version for 'compare' command")
     parser.add_argument("--new", default=None, help="new model version for 'compare' command")
+    parser.add_argument("--all", action="store_true",
+                        help="ai-analyze: analyze all eligible upcoming fixtures")
     args = parser.parse_args()
     init_db()
     if args.command == "init-db":
@@ -175,15 +177,17 @@ def main() -> None:
         from evaluate import run_monitoring
         run_monitoring()
     elif args.command == "ai-analyze":
-        match_id = int(args.league) if args.league and args.league.isdigit() else None
-        _run_ai_analyze(match_id)
+        if args.all:
+            _run_ai_batch()
+        else:
+            match_id = int(args.league) if args.league and args.league.isdigit() else None
+            _run_ai_analyze(match_id)
     elif args.command == "ai-status":
         _run_ai_status()
 
 
 def _run_ai_analyze(match_id: int | None) -> None:
-    import ai_intelligence
-    import decision_engine
+    import ai_pipeline
 
     with connect() as conn:
         if match_id is None:
@@ -201,22 +205,19 @@ def _run_ai_analyze(match_id: int | None) -> None:
             print(f"Analyzing next match #{match_id}: {row['home']} v {row['away']} ({row['kickoff_utc']})")
 
     try:
-        result = ai_intelligence.analyze_match(match_id)
+        result = ai_pipeline.record_decision(match_id)
     except Exception as err:
         print(f"Analysis failed: {err}")
         return
 
     analysis = result["analysis"]
-    context = result["context"]
-    decision = decision_engine.validate_decision(
-        model_probabilities=context["model"]["probabilities"],
-        ai_analysis=analysis,
-        context=context,
-    )
+    decision = result["decision"]
 
     print("\n--- PitchProb AI Match Intelligence ---")
-    print(f"Match: {context['teams']['home']} vs {context['teams']['away']} ({context['competition']})")
-    print(f"Cutoff: {context['forecast_cutoff']} | Kickoff: {context['kickoff']}")
+    if result["analysis_reused"]:
+        print("(reused existing analysis for this forecast cutoff)")
+    print(f"Analysis ID: {result['analysis_id']}")
+    print(f"Snapshot forecast ID: {result['snapshot_forecast_id'] or '(none - run predict first)'}")
     print(f"\nEvidence Summary:\n  {analysis.get('evidence_summary')}")
     print("\nSupporting Factors:")
     for f in analysis.get("supporting_factors", []):
@@ -232,6 +233,25 @@ def _run_ai_analyze(match_id: int | None) -> None:
     print(f"  Final Probabilities:    {decision['final_probabilities']}")
     print(f"  NO PICK:                {decision['no_pick']} ({', '.join(decision['reasons']) if decision['reasons'] else 'None'})")
     print(f"  Pick:                   {decision['pick']}")
+
+
+def _run_ai_batch() -> None:
+    import ai_pipeline
+
+    summary = ai_pipeline.run_batch()
+
+    print("--- PitchProb AI Batch Analysis ---")
+    if summary["analyzed"]:
+        print(f"Analyzed ({len(summary['analyzed'])}): {', '.join(str(m) for m in summary['analyzed'])}")
+    else:
+        print("Analyzed: none")
+    if summary["skipped_cached"]:
+        print(f"Reused cached analysis ({len(summary['skipped_cached'])}): "
+              f"{', '.join(str(m) for m in summary['skipped_cached'])}")
+    for failure in summary["failed"]:
+        print(f"Failed #{failure['match_id']}: {failure['error']}")
+    if summary["stopped"]:
+        print(f"Stopped early: {summary['stopped']}")
 
 
 def _run_ai_status() -> None:

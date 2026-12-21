@@ -953,7 +953,7 @@ def api_match(match_id: int) -> dict:
 def api_ai_analyze(match_id: int) -> dict:
     import ai_grok
     import ai_intelligence
-    import decision_engine
+    import ai_pipeline
 
     try:
         context = ai_intelligence.build_match_context(match_id)
@@ -962,43 +962,28 @@ def api_ai_analyze(match_id: int) -> dict:
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
-    with connect() as conn:
-        existing = conn.execute(
-            """SELECT analysis_id, analysis_json, created_at
-               FROM ai_analyses
-               WHERE fd_match_id = ? AND forecast_cutoff = ? AND status = 'completed'
-               ORDER BY created_at DESC LIMIT 1""",
-            (match_id, context["forecast_cutoff"]),
-        ).fetchone()
-
-    if existing and existing["analysis_json"]:
-        analysis = json.loads(existing["analysis_json"])
-        analysis_id = existing["analysis_id"]
-    else:
-        try:
-            result = ai_intelligence.analyze_match(match_id)
-            analysis = result["analysis"]
-            analysis_id = result["analysis_id"]
-        except ai_grok.GrokConfigurationError as err:
-            raise HTTPException(status_code=503, detail=f"Grok AI service unconfigured: {err}")
-        except ai_grok.GrokUsageLimitError as err:
-            raise HTTPException(status_code=429, detail=f"Grok AI usage limit reached: {err}")
-        except ai_grok.GrokRequestError as err:
-            raise HTTPException(status_code=502, detail=f"Grok AI service request error: {err}")
-        except Exception as err:
-            raise HTTPException(status_code=500, detail=f"AI analysis failed: {err}")
-
-    decision = decision_engine.validate_decision(
-        model_probabilities=context["model"]["probabilities"],
-        ai_analysis=analysis,
-        context=context,
-    )
+    try:
+        # record_decision reuses the completed analysis for this forecast cutoff,
+        # gates it through the decision engine, and persists the decision as a
+        # new immutable snapshot version.
+        result = ai_pipeline.record_decision(match_id, context=context)
+    except ai_grok.GrokConfigurationError as err:
+        raise HTTPException(status_code=503, detail=f"Grok AI service unconfigured: {err}")
+    except ai_grok.GrokUsageLimitError as err:
+        raise HTTPException(status_code=429, detail=f"Grok AI usage limit reached: {err}")
+    except ai_grok.GrokRequestError as err:
+        raise HTTPException(status_code=502, detail=f"Grok AI service request error: {err}")
+    except ValueError as err:
+        raise HTTPException(status_code=500, detail=f"AI analysis failed: {err}")
+    except Exception as err:
+        raise HTTPException(status_code=500, detail=f"AI analysis failed: {err}")
 
     return {
         "match_id": match_id,
-        "analysis_id": analysis_id,
-        "analysis": analysis,
-        "decision": decision,
+        "analysis_id": result["analysis_id"],
+        "analysis": result["analysis"],
+        "decision": result["decision"],
+        "snapshot_forecast_id": result["snapshot_forecast_id"],
         "status": "completed",
     }
 
