@@ -79,6 +79,7 @@ def test_match_details_shape_for_a_club_match(env, monkeypatch):
     # the blocks the four tabs read
     assert details["competition"]["code"] == "PL"
     assert details["competition"]["country"] == "England"
+    assert details["competition"]["season"] == season
     assert details["home"] == {"name": "Arsenal", "badge_url": None}
     assert details["away"] == {"name": "Chelsea", "badge_url": None}
     assert details["forecast"]["pick"] == "H"
@@ -95,6 +96,55 @@ def test_match_details_shape_for_a_club_match(env, monkeypatch):
     assert "h2h" in details["context"]
     # a club match has corners
     assert details["corners"]["available"] is True
+
+
+def test_team_matches_returns_only_played_matches_for_the_selected_season(env, monkeypatch):
+    from fastapi.testclient import TestClient
+    import app as webapp
+
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+    season = config.season_label(datetime.now(timezone.utc).date())
+    with db.connect() as conn:
+        _store_match(conn, home="Arsenal", away="Chelsea", home_goals=2, away_goals=1,
+                     season=season, date="2026-09-10")
+        _store_match(conn, home="Liverpool", away="Arsenal", home_goals=0, away_goals=3,
+                     season=season, date="2026-10-15")
+        _store_match(conn, home="Arsenal", away="Spurs", home_goals=1, away_goals=1,
+                     season="2025-2026", date="2025-09-10")
+        conn.executemany(
+            """INSERT INTO fixtures
+               (fd_match_id, league, season, kickoff_utc, status, home_fd, away_fd, home, away, updated_at)
+               VALUES (?, 'PL', ?, ?, 'TIMED', ?, ?, ?, ?, ?)""",
+            [
+                (7201, season, "2026-09-10T12:00:00Z", "Arsenal FC", "Chelsea FC",
+                 "Arsenal", "Chelsea", "2026-09-01T00:00:00Z"),
+                (7202, season, "2026-10-15T12:00:00Z", "Liverpool FC", "Arsenal FC",
+                 "Liverpool", "Arsenal", "2026-10-01T00:00:00Z"),
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO team_crests (league, team_fd, crest_url, updated_at) VALUES ('PL', ?, ?, ?)",
+            [
+                ("Arsenal FC", "https://example.test/arsenal.png", "2026-10-01T00:00:00Z"),
+                ("Chelsea FC", "https://example.test/chelsea.png", "2026-10-01T00:00:00Z"),
+                ("Liverpool FC", "https://example.test/liverpool.png", "2026-10-01T00:00:00Z"),
+            ],
+        )
+
+    response = TestClient(webapp.app).get(
+        "/api/teams/matches",
+        params={"league": "PL", "season": season, "team": "Arsenal"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["team"] == {
+        "name": "Arsenal",
+        "crest_url": "https://example.test/arsenal.png",
+    }
+    assert [match["date"] for match in data["matches"]] == ["2026-10-15", "2026-09-10"]
+    assert data["matches"][0]["home_crest"] == "https://example.test/liverpool.png"
+    assert data["matches"][1]["away_crest"] == "https://example.test/chelsea.png"
 
 
 def test_match_details_reports_unavailable_corners_for_national_teams(env, monkeypatch):

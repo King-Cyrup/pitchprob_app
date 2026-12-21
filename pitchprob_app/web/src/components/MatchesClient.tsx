@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CalendarDays } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { Match, MatchDetails } from "@/lib/types";
+import type { Match, MatchDetails, TeamSeasonMatchesResponse } from "@/lib/types";
 import DateStrip from "@/components/DateStrip";
-import MatchDetailsTabs from "@/components/MatchDetailsTabs";
+import MatchDetailsTabs, { type TeamSide } from "@/components/MatchDetailsTabs";
 import MatchGroup from "@/components/MatchGroup";
 import styles from "./ui.module.css";
 
@@ -19,6 +20,9 @@ export default function MatchesClient({
   selectedLeague,
   initialSelectedMatch,
   initialDetails,
+  teamMatches,
+  teamMatchesMatchId,
+  teamSide,
   nextMatchDate,
   nextMatchLabel,
   datesWithMatches,
@@ -31,6 +35,9 @@ export default function MatchesClient({
   selectedLeague: string;
   initialSelectedMatch: Match | null;
   initialDetails: MatchDetails | null;
+  teamMatches: TeamSeasonMatchesResponse | null;
+  teamMatchesMatchId: number | null;
+  teamSide: TeamSide;
   nextMatchDate: string | null;
   nextMatchLabel: string | null;
   datesWithMatches: string[];
@@ -99,6 +106,10 @@ export default function MatchesClient({
   const staleMessage = staleMinutes !== null && staleMinutes > 10
     ? `Updated ${staleMinutes < 60 ? `${staleMinutes} min` : `${Math.floor(staleMinutes / 60)} hr`} ago`
     : null;
+  const parsedDate = new Date(`${date}T00:00:00Z`);
+  const formattedDate = Number.isNaN(parsedDate.getTime()) ? "Selected date" : new Intl.DateTimeFormat("en-GB", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+  }).format(parsedDate);
 
   function selectMatch(match: Match) {
     setSelectedId(match.id);
@@ -106,10 +117,26 @@ export default function MatchesClient({
 
   return (
     <>
-      <div className={styles.pageTitleRow}>
-        <h1 className={styles.pageTitle}>Matches</h1>
-        <span className={styles.subtleTitle}>Times in UTC</span>
-      </div>
+      <section className={styles.matchdayHero} aria-label="Matchday summary">
+        <div className={styles.matchdayMain}>
+          <span className={styles.matchdayIcon} aria-hidden="true"><CalendarDays /></span>
+          <div>
+            <p className={styles.matchdayEyebrow}>{date === today ? "TODAY" : "MATCHDAY"}</p>
+            <h1 className={styles.pageTitle}>Matches</h1>
+            <p className={styles.matchdayDate}>{formattedDate}</p>
+          </div>
+        </div>
+        <div className={styles.matchdayStats} aria-label={`${visibleMatches.length} matches across ${groups.length} competitions`}>
+          <div className={styles.matchdayStat}>
+            <strong>{visibleMatches.length}</strong>
+            <span>Matches</span>
+          </div>
+          <div className={styles.matchdayStat}>
+            <strong>{groups.length}</strong>
+            <span>{groups.length === 1 ? "Competition" : "Competitions"}</span>
+          </div>
+        </div>
+      </section>
       <DateStrip date={date} matches={matches} leagues={leagues} selectedLeague={selectedLeague} today={today}
         datesWithMatches={datesWithMatches} />
       <div className={styles.matchLayout}>
@@ -156,7 +183,10 @@ export default function MatchesClient({
             </div>
           ) : details ? (
             <MatchDetailsTabs match={details} activeTab={activeTab} showBackLink={false}
-              linkBase={`/?date=${date}&selected=${details.id}`} />
+              linkBase={`/?date=${date}&selected=${details.id}`}
+              teamMatches={teamMatches}
+              teamMatchesMatchId={teamMatchesMatchId}
+              teamSide={teamSide} />
           ) : (
             <div className={styles.detailPlaceholder}>
               <p className={styles.placeholderTitle}>Match details</p>

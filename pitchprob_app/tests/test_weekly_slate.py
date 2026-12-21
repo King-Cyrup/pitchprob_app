@@ -11,6 +11,7 @@ if str(ROOT) not in sys.path:
 
 from markets_menu import event_probabilities, top_scores
 from slate import build_slate, correct_score_picks
+from weekly_slate import _head_to_head_record
 
 
 def test_scoreline_market_probabilities_and_scores():
@@ -65,3 +66,27 @@ def test_correct_score_picks_keep_team_names_and_alternatives():
     assert result["picks"][0]["away"] == "Away FC"
     assert result["picks"][0]["score"] == "1-1"
     assert result["picks"][0]["alternatives"] == [("1-0", 0.12), ("2-1", 0.1)]
+
+
+def test_head_to_head_record_uses_last_five_meetings_and_current_team_order():
+    pick = {
+        "home": "Home FC",
+        "away": "Away FC",
+        "kickoff_utc": "2026-12-01T12:00:00Z",
+    }
+    meetings = [
+        {"match_date": "2026-11-25", "home": "Home FC", "away": "Away FC", "home_goals": 2, "away_goals": 0},
+        {"match_date": "2026-11-20", "home": "Away FC", "away": "Home FC", "home_goals": 1, "away_goals": 0},
+        {"match_date": "2026-11-10", "home": "Home FC", "away": "Away FC", "home_goals": 1, "away_goals": 1},
+        {"match_date": "2026-11-05", "home": "Home FC", "away": "Away FC", "home_goals": 2, "away_goals": 1},
+        {"match_date": "2026-11-01", "home": "Away FC", "away": "Home FC", "home_goals": 0, "away_goals": 2},
+        {"match_date": "2026-10-20", "home": "Home FC", "away": "Away FC", "home_goals": 0, "away_goals": 1},
+        {"match_date": "2026-12-02", "home": "Home FC", "away": "Away FC", "home_goals": 5, "away_goals": 0},
+    ]
+
+    assert _head_to_head_record(pick, meetings) == {
+        "meetings": 5,
+        "home_wins": 3,
+        "draws": 1,
+        "away_wins": 1,
+    }

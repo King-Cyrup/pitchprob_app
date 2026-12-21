@@ -1,6 +1,7 @@
 """The web app: one page plus a small JSON API. Start with:  uvicorn app:app --port 8080"""
 import json
 import os
+import re
 import secrets
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
@@ -832,6 +833,7 @@ def api_match(match_id: int) -> dict:
             "code": row["league"],
             "name": LEAGUES.get(row["league"], {}).get("name", row["league"]),
             "country": LEAGUES.get(row["league"], {}).get("country", ""),
+            "season": row["season"],
             "stage": row["stage"] or None,
             "emblem_url": LEAGUES.get(row["league"], {}).get("emblem_url"),
             "kind": LEAGUES.get(row["league"], {}).get("kind", "club"),
@@ -871,6 +873,64 @@ def api_match(match_id: int) -> dict:
                 else "No forecast (not enough data)"
             ),
         }
+
+
+@app.get("/api/teams/matches", dependencies=[Depends(require_login)])
+def api_team_matches(
+    league: str,
+    season: str,
+    team: str = Query(min_length=1, max_length=120),
+) -> dict:
+    if league not in LEAGUES or not re.fullmatch(r"\d{4}-\d{4}", season):
+        raise HTTPException(status_code=404, detail="Team season not found")
+
+    with connect() as conn:
+        rows = conn.execute(
+            """SELECT match_date AS date, home, away, home_goals, away_goals
+               FROM matches
+               WHERE league = ? AND season = ? AND (home = ? OR away = ?)
+               ORDER BY match_date DESC, home, away""",
+            (league, season, team, team),
+        ).fetchall()
+        crest_rows = conn.execute(
+            """SELECT f.home AS name, home_crest.crest_url AS crest_url
+               FROM fixtures f
+               LEFT JOIN team_crests home_crest
+                 ON home_crest.league = f.league AND home_crest.team_fd = f.home_fd
+               WHERE f.league = ? AND f.season = ? AND f.home IS NOT NULL
+               UNION ALL
+               SELECT f.away AS name, away_crest.crest_url AS crest_url
+               FROM fixtures f
+               LEFT JOIN team_crests away_crest
+                 ON away_crest.league = f.league AND away_crest.team_fd = f.away_fd
+               WHERE f.league = ? AND f.season = ? AND f.away IS NOT NULL""",
+            (league, season, league, season),
+        ).fetchall()
+
+    crests: dict[str, str] = {}
+    for row in crest_rows:
+        if row["crest_url"]:
+            crests.setdefault(row["name"], row["crest_url"])
+
+    competition = LEAGUES[league]
+    return {
+        "season": season,
+        "competition": {
+            "code": league,
+            "name": competition["name"],
+            "country": competition["country"],
+            "emblem_url": competition.get("emblem_url"),
+        },
+        "team": {"name": team, "crest_url": crests.get(team)},
+        "matches": [
+            {
+                **dict(row),
+                "home_crest": crests.get(row["home"]),
+                "away_crest": crests.get(row["away"]),
+            }
+            for row in rows
+        ],
+    }
 
 
 @app.get("/api/results/days", dependencies=[Depends(require_login)])

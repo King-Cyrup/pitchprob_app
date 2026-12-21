@@ -7,6 +7,7 @@ import type {
   MatchesResponse,
   ResultsDaysResponse,
   ResultsResponse,
+  TeamSeasonMatchesResponse,
   WeeklySlateResponse,
 } from "@/lib/types";
 
@@ -63,6 +64,15 @@ export function getResultsDays(): Promise<ResultsDaysResponse> {
 
 export function getResults(date: string): Promise<ResultsResponse> {
   return get(`/api/results?date=${encodeURIComponent(date)}`);
+}
+
+export function getTeamSeasonMatches(
+  league: string,
+  season: string,
+  team: string,
+): Promise<TeamSeasonMatchesResponse> {
+  const query = new URLSearchParams({ league, season, team });
+  return get(`/api/teams/matches?${query}`);
 }
 
 export function getInsights(source: "live" | "backtest"): Promise<InsightsResponse> {

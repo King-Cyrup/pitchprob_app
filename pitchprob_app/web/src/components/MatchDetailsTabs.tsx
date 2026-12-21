@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, Check, X } from "lucide-react";
-import type { MatchDetails, Outcome } from "@/lib/types";
+import type { MatchDetails, Outcome, TeamSeasonMatchesResponse } from "@/lib/types";
 import ProbabilityBar from "@/components/ProbabilityBar";
 import TeamBadge from "@/components/TeamBadge";
 import ValidationBadge from "@/components/ValidationBadge";
@@ -12,9 +12,11 @@ export const DETAIL_TABS = [
   { id: "correct-score", label: "Correct score" },
   { id: "corners", label: "Corners" },
   { id: "form", label: "Form & H2H" },
+  { id: "team", label: "Team matches" },
 ] as const;
 
 export type DetailTabId = (typeof DETAIL_TABS)[number]["id"];
+export type TeamSide = "home" | "away";
 
 const outcomeNames: Record<Outcome, string> = { H: "Home", D: "Draw", A: "Away" };
 
@@ -45,10 +47,19 @@ function seasonLabel(season: string) {
 }
 
 /** Build a tab URL whether the base path already has a query string or not. */
-function tabHref(base: string, tabId: string) {
+function tabHref(base: string, tabId: string, teamSide: TeamSide) {
   const url = new URL(base, "http://local.invalid");
   url.searchParams.set("tab", tabId);
+  if (tabId === "team") {
+    url.searchParams.set("team", teamSide);
+  } else {
+    url.searchParams.delete("team");
+  }
   return `${url.pathname}${url.search}`;
+}
+
+function teamSeasonHref(base: string, teamSide: TeamSide) {
+  return tabHref(base, "team", teamSide);
 }
 
 /** The three-segment Home / Draw / Away bar used in the Overview tab. */
@@ -199,12 +210,18 @@ export default function MatchDetailsTabs({
   activeTab,
   showBackLink = true,
   linkBase,
+  teamMatches = null,
+  teamMatchesMatchId = null,
+  teamSide = "home",
 }: {
   match: MatchDetails;
   activeTab: string;
   showBackLink?: boolean;
   /** Where the tab links point. Defaults to the standalone match page. */
   linkBase?: string;
+  teamMatches?: TeamSeasonMatchesResponse | null;
+  teamMatchesMatchId?: number | null;
+  teamSide?: TeamSide;
 }) {
   const tab = DETAIL_TABS.some((item) => item.id === activeTab) ? activeTab : "overview";
   const forecast = match.forecast;
@@ -255,17 +272,27 @@ export default function MatchDetailsTabs({
 
         <div className={styles.detailHero}>
           <div className={styles.detailTeams}>
-            <div className={styles.detailTeam}>
+            <Link
+              className={`${styles.detailTeam} ${styles.detailTeamLink}`}
+              href={teamSeasonHref(linkBase ?? `/match/${match.id}`, "home")}
+              aria-label={`View ${match.home.name} matches in the ${seasonLabel(match.competition.season)} season`}
+            >
               <TeamBadge name={match.home.name} crest={match.home.badge_url} large />
               <span className={styles.detailTeamName}>{match.home.name}</span>
-            </div>
+              <span className={styles.detailTeamAction}>View team matches</span>
+            </Link>
             <div className={styles.detailKickoff}>
               {match.result ? `${match.result.home_goals}–${match.result.away_goals}` : "vs"}
             </div>
-            <div className={styles.detailTeam}>
+            <Link
+              className={`${styles.detailTeam} ${styles.detailTeamLink}`}
+              href={teamSeasonHref(linkBase ?? `/match/${match.id}`, "away")}
+              aria-label={`View ${match.away.name} matches in the ${seasonLabel(match.competition.season)} season`}
+            >
               <TeamBadge name={match.away.name} crest={match.away.badge_url} large />
               <span className={styles.detailTeamName}>{match.away.name}</span>
-            </div>
+              <span className={styles.detailTeamAction}>View team matches</span>
+            </Link>
           </div>
 
           {forecast ? (
@@ -323,7 +350,7 @@ export default function MatchDetailsTabs({
           <Link
             key={item.id}
             className={`${styles.tab} ${tab === item.id ? styles.tabActive : ""}`}
-            href={tabHref(linkBase ?? `/match/${match.id}`, item.id)}
+            href={tabHref(linkBase ?? `/match/${match.id}`, item.id, teamSide)}
             scroll={false}
             aria-current={tab === item.id ? "page" : undefined}
           >
@@ -686,6 +713,69 @@ export default function MatchDetailsTabs({
               ))}
             </div>
           ) : <p className={styles.muted}>No previous meetings on record.</p>}
+        </section>
+      )}
+
+      {tab === "team" && (
+        <section className={styles.section} aria-labelledby="team-matches-heading">
+          <h2 className={styles.sectionTitle} id="team-matches-heading">
+            {teamMatches?.team.name ?? match[teamSide].name} · {seasonLabel(match.competition.season)}
+          </h2>
+          {teamMatchesMatchId === match.id && teamMatches ? (
+            <div className={styles.h2hGroups}>
+              <section className={styles.h2hGroup}>
+                <div className={styles.h2hHeading}>
+                  {teamMatches.competition.emblem_url && (
+                    <img src={teamMatches.competition.emblem_url} alt="" loading="lazy" />
+                  )}
+                  <div>
+                    <div className={styles.h2hLeague}>
+                      {teamMatches.competition.name} {seasonLabel(teamMatches.season)}
+                    </div>
+                    <div className={styles.h2hCountry}>{teamMatches.competition.country}</div>
+                  </div>
+                </div>
+                {teamMatches.matches.length ? (
+                  <div className={styles.h2hList}>
+                    {teamMatches.matches.map((playedMatch) => (
+                      <article
+                        className={styles.h2hCard}
+                        key={`${playedMatch.date}-${playedMatch.home}-${playedMatch.away}`}
+                      >
+                        <div className={styles.h2hDate}>
+                          <time dateTime={playedMatch.date}>{meetingDate(playedMatch.date)}</time>
+                          <span>FT</span>
+                        </div>
+                        <div className={styles.h2hTeams}>
+                          <div className={`${styles.h2hSide} ${styles.h2hHome}`}>
+                            <span className={styles.h2hTeamName}>{playedMatch.home}</span>
+                            <TeamBadge name={playedMatch.home} crest={playedMatch.home_crest} />
+                          </div>
+                          <div
+                            className={styles.h2hScore}
+                            aria-label={`Final score ${playedMatch.home_goals} to ${playedMatch.away_goals}`}
+                          >
+                            <span>{playedMatch.home_goals}</span>
+                            <span>{playedMatch.away_goals}</span>
+                          </div>
+                          <div className={`${styles.h2hSide} ${styles.h2hAway}`}>
+                            <TeamBadge name={playedMatch.away} crest={playedMatch.away_crest} />
+                            <span className={styles.h2hTeamName}>{playedMatch.away}</span>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <p className={styles.teamMatchesEmpty}>
+                    No played matches are available for this team in this season.
+                  </p>
+                )}
+              </section>
+            </div>
+          ) : (
+            <p className={styles.teamMatchesEmpty}>Team match history is unavailable for this match.</p>
+          )}
         </section>
       )}
     </>

@@ -120,6 +120,7 @@ export type MatchDetails = {
     code: string;
     name: string;
     country: string;
+    season: string;
     stage: string | null;
     emblem_url: string | null;
     kind: string;
@@ -157,6 +158,13 @@ export type DateAvailability = {
   by_competition: Record<string, number>;
 };
 
+export type WeeklyHeadToHead = {
+  meetings: number;
+  home_wins: number;
+  draws: number;
+  away_wins: number;
+};
+
 export type WeeklySlateResponse = {
   week_start: string;
   week_end: string;
@@ -172,6 +180,9 @@ export type WeeklySlateResponse = {
       kickoff_utc: string;
       home: string;
       away: string;
+      home_crest: string | null;
+      away_crest: string | null;
+      h2h: WeeklyHeadToHead;
       event: Outcome;
       label: string;
       p: number;
@@ -189,6 +200,9 @@ export type WeeklySlateResponse = {
       kickoff_utc: string;
       home: string;
       away: string;
+      home_crest: string | null;
+      away_crest: string | null;
+      h2h: WeeklyHeadToHead;
       score: string;
       p: number;
       alternatives: Array<[string, number]>;
@@ -206,6 +220,26 @@ export type ResultsResponse = {
     name: string;
     emblem_url: string | null;
     matches: Match[];
+  }>;
+};
+
+export type TeamSeasonMatchesResponse = {
+  season: string;
+  competition: {
+    code: string;
+    name: string;
+    country: string;
+    emblem_url: string | null;
+  };
+  team: { name: string; crest_url: string | null };
+  matches: Array<{
+    date: string;
+    home: string;
+    away: string;
+    home_goals: number;
+    away_goals: number;
+    home_crest: string | null;
+    away_crest: string | null;
   }>;
 };
 

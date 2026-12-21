@@ -137,6 +137,7 @@ def _styles() -> None:
           [class*="st-key-match-row-"] [data-testid="stButton"] button {{ position: absolute; inset: 0; width: 100%; height: 100%; min-height: 100%; border: 0; border-radius: 8px; background: transparent; color: transparent; opacity: 0; cursor: pointer; }}
           [class*="st-key-match-row-"]:has(button[kind="primary"]) {{ background: var(--accent-soft); }}
           [class*="st-key-match-row-"]:hover {{ background: var(--surface-2); }}
+          [class*="st-key-match-details-pane"] {{ position: sticky; top: 24px; align-self: flex-start; max-height: calc(100vh - 48px); overflow-y: auto; }}
           .pp-row-arrow {{ color: var(--muted); font-size: 15px; text-align: center; }}
           .pp-match-heading {{ margin: 22px 0 12px; }}
           .pp-empty {{ padding: 24px 0; }}
@@ -152,6 +153,54 @@ def _styles() -> None:
           .pp-prob-track {{ display: flex; height: 8px; overflow: hidden; border-radius: 999px; background: var(--surface-2); }}
           .pp-prob-track span {{ background: #858f9e; }}
           .pp-prob-track span.pp-segment-pick {{ background: var(--accent); }}
+          .pp-weekly-header {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); align-items: center; gap: 24px; margin-bottom: 20px; }}
+          .pp-weekly-title {{ color: var(--ink); font-size: 25px; font-weight: 750; letter-spacing: -.04em; }}
+          .pp-weekly-copy {{ margin-top: 5px; color: var(--muted); font-size: 12px; }}
+          .pp-weekly-date {{ margin-top: 5px; color: var(--muted); font-size: 11px; }}
+          .pp-weekly-metrics {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }}
+          .pp-weekly-metric {{ display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; gap: 2px 12px; min-height: 82px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }}
+          .pp-weekly-metric-icon {{ display: grid; grid-row: 1 / span 2; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }}
+          .pp-weekly-metric-icon svg {{ width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; }}
+          .pp-weekly-metric-label {{ color: var(--muted); font-size: 10px; line-height: 1.35; }}
+          .pp-weekly-metric-value {{ color: var(--ink); font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }}
+          [class*="st-key-weekly-filter-row"] {{ margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }}
+          [class*="st-key-weekly-filter-chip-"] div[data-testid="stButton"] > button {{ min-height: 40px; padding: 0 10px; border-radius: 999px; font-size: 11px; white-space: nowrap; }}
+          [class*="st-key-weekly-filter-chip-"] div[data-testid="stButton"] > button[kind="primary"] {{ border-color: var(--accent); background: var(--accent); color: #fff; }}
+          .pp-weekly-table-head, .pp-weekly-row-summary {{ display: grid; grid-template-columns: minmax(142px, .75fr) minmax(0, 2fr) minmax(110px, .65fr) 72px 18px; align-items: center; gap: 14px; }}
+          .pp-weekly-table-head {{ padding: 0 18px 9px; color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }}
+          .pp-weekly-league {{ overflow: hidden; margin-top: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }}
+          .pp-weekly-league > summary {{ display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 15px; background: var(--surface-2); cursor: pointer; list-style: none; }}
+          .pp-weekly-league > summary::-webkit-details-marker, .pp-weekly-match > summary::-webkit-details-marker {{ display: none; }}
+          .pp-weekly-league > summary img {{ flex: 0 0 23px; width: 23px; height: 23px; object-fit: contain; }}
+          .pp-weekly-league-name {{ color: var(--ink); font-size: 13px; font-weight: 700; }}
+          .pp-weekly-league-count {{ color: var(--muted); font-size: 12px; }}
+          .pp-weekly-chevron {{ width: 16px; height: 16px; margin-left: auto; color: var(--muted); transition: transform 160ms ease-out; }}
+          .pp-weekly-league[open] > summary .pp-weekly-chevron, .pp-weekly-match[open] > summary .pp-weekly-chevron {{ transform: rotate(180deg); }}
+          .pp-weekly-rows {{ border-top: 1px solid var(--line); }}
+          .pp-weekly-match {{ border-bottom: 1px solid var(--line); }}
+          .pp-weekly-match:last-child {{ border-bottom: 0; }}
+          .pp-weekly-row-summary {{ min-height: 64px; padding: 8px 18px; cursor: pointer; list-style: none; }}
+          .pp-weekly-row-summary:hover {{ background: color-mix(in srgb, var(--surface-2) 55%, transparent); }}
+          .pp-weekly-date-cell {{ color: var(--muted); font-size: 12px; white-space: nowrap; }}
+          .pp-weekly-match-teams {{ display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; min-width: 0; }}
+          .pp-weekly-team {{ display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--ink); font-size: 12px; font-weight: 650; }}
+          .pp-weekly-team > span:last-child {{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+          .pp-weekly-away {{ justify-content: flex-start; }}
+          .pp-weekly-vs {{ color: var(--muted); font-size: 11px; }}
+          .pp-weekly-prediction {{ width: fit-content; padding: 5px 11px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; text-align: center; white-space: nowrap; }}
+          .pp-weekly-probability {{ color: var(--accent); font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; text-align: right; }}
+          .pp-weekly-row-details {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .8fr); align-items: center; gap: 18px; padding: 14px 18px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface-2) 42%, var(--surface)); }}
+          .pp-weekly-h2h-heading {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }}
+          .pp-weekly-h2h-heading strong {{ color: var(--ink); font-size: 12px; }}
+          .pp-weekly-h2h-heading span {{ color: var(--muted); font-size: 10px; }}
+          .pp-weekly-h2h-stats {{ display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; }}
+          .pp-weekly-h2h-stats > div {{ display: grid; gap: 2px; min-width: 0; }}
+          .pp-weekly-h2h-stats > div:nth-child(2) {{ text-align: center; }}
+          .pp-weekly-h2h-stats > div:last-child {{ text-align: right; }}
+          .pp-weekly-h2h-stats span {{ overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }}
+          .pp-weekly-h2h-stats strong {{ color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }}
+          .pp-weekly-forecast-copy {{ color: var(--muted); font-size: 10px; }}
+          .pp-weekly-forecast-copy strong {{ color: var(--ink); }}
           .pp-detail-team {{ display: grid; justify-items: center; gap: 8px; color: var(--ink); font-weight: 650; text-align: center; }}
           .pp-detail-team .pp-badge {{ width: 44px; height: 44px; }}
           [class*="st-key-match-detail-hero"] {{ margin: 12px 0 18px; padding: 18px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }}
@@ -335,6 +384,26 @@ def _styles() -> None:
             .pp-results-charts {{ grid-template-columns: minmax(0, 1fr); gap: 10px; }}
             .pp-results-panel {{ min-height: 0; padding: 14px; border-radius: 12px; }}
             .pp-results-breakdown {{ grid-template-columns: 150px minmax(0, 1fr); min-height: 190px; }}
+            .pp-weekly-header {{ grid-template-columns: minmax(0, 1fr); gap: 16px; }}
+            .pp-weekly-title {{ font-size: 21px; }}
+            .pp-weekly-metrics {{ gap: 8px; }}
+            .pp-weekly-metric {{ grid-template-columns: 30px minmax(0, 1fr); gap: 2px 8px; min-height: 72px; padding: 10px; }}
+            .pp-weekly-metric-icon {{ width: 30px; height: 30px; }}
+            .pp-weekly-metric-icon svg {{ width: 18px; height: 18px; }}
+            .pp-weekly-metric-value {{ font-size: 16px; }}
+            [class*="st-key-weekly-filter-row"] {{ overflow-x: auto; }}
+            [class*="st-key-weekly-filter-row"] [data-testid="stHorizontalBlock"] {{ min-width: 700px; }}
+            .pp-weekly-table-head {{ display: none; }}
+            .pp-weekly-row-summary {{ grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "match chevron" "date prediction" "probability probability"; gap: 8px 10px; padding: 12px; }}
+            .pp-weekly-date-cell {{ grid-area: date; font-size: 10px; }}
+            .pp-weekly-match-teams {{ grid-area: match; gap: 6px; }}
+            .pp-weekly-team {{ gap: 5px; font-size: 10px; }}
+            .pp-weekly-vs {{ font-size: 9px; }}
+            .pp-weekly-prediction {{ grid-area: prediction; justify-self: end; padding: 4px 8px; font-size: 10px; }}
+            .pp-weekly-probability {{ grid-area: probability; justify-self: start; font-size: 13px; }}
+            .pp-weekly-chevron {{ grid-area: chevron; }}
+            .pp-weekly-row-details {{ grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 12px; }}
+            .pp-weekly-h2h-stats {{ gap: 7px; }}
             .pp-results-donut {{ width: 140px; padding: 13px; }}
             .pp-results-donut strong {{ font-size: 20px; }}
           }}
@@ -409,6 +478,7 @@ def _initial_state() -> None:
     st.session_state.setdefault("match_date", datetime.now(timezone.utc).date())
     st.session_state.setdefault("selected_league", "all")
     st.session_state.setdefault("selected_match_id", None)
+    st.session_state.setdefault("weekly_league_filter", "all")
     st.session_state.setdefault("results_date", None)
     st.session_state.setdefault("insights_source", "live")
     st.session_state.setdefault("theme", "dark")
@@ -421,6 +491,10 @@ def _set_page(page: str) -> None:
 def _set_date(day: date) -> None:
     st.session_state.match_date = day
     st.session_state.selected_match_id = None
+
+
+def _set_weekly_league_filter(league: str) -> None:
+    st.session_state.weekly_league_filter = league
 
 
 def _render_sidebar() -> None:
@@ -623,7 +697,7 @@ def _render_form_and_h2h(details: dict, home: dict, away: dict) -> None:
 
 
 def _render_match_detail(match: dict | None) -> None:
-    with st.container(border=True):
+    with st.container(border=True, key="match-details-pane"):
         st.subheader("Match details")
         if match is None:
             st.caption("Select a fixture to see its match details here.")
@@ -846,6 +920,41 @@ def _render_matches() -> None:
         _render_match_detail(selected)
 
 
+def _weekly_match_markup(pick: dict) -> str:
+    kickoff = datetime.fromisoformat(pick["kickoff_utc"].replace("Z", "+00:00"))
+    h2h = pick["h2h"]
+    if h2h["meetings"]:
+        h2h_stats = (
+            '<div class="pp-weekly-h2h-stats">'
+            f'<div><span>{_safe(pick["home"])}</span><strong>{h2h["home_wins"]} wins</strong></div>'
+            f'<div><span>Draws</span><strong>{h2h["draws"]}</strong></div>'
+            f'<div><span>{_safe(pick["away"])}</span><strong>{h2h["away_wins"]} wins</strong></div>'
+            '</div>'
+        )
+        h2h_label = f'Last {h2h["meetings"]} meetings'
+    else:
+        h2h_stats = '<p class="pp-muted">No previous meetings on record.</p>'
+        h2h_label = "Head-to-head"
+
+    return (
+        '<details class="pp-weekly-match"><summary class="pp-weekly-row-summary">'
+        f'<time class="pp-weekly-date-cell" datetime="{_safe(pick["kickoff_utc"])}">{kickoff:%a %d %b, %H:%M}</time>'
+        '<span class="pp-weekly-match-teams">'
+        f'<span class="pp-weekly-team">{_badge(pick["home"], pick.get("home_crest"))}<span>{_safe(pick["home"])}</span></span>'
+        '<span class="pp-weekly-vs">vs</span>'
+        f'<span class="pp-weekly-team pp-weekly-away">{_badge(pick["away"], pick.get("away_crest"))}<span>{_safe(pick["away"])}</span></span>'
+        '</span>'
+        f'<span class="pp-weekly-prediction">{_safe(pick["label"])}</span>'
+        f'<strong class="pp-weekly-probability">{pick["p"]:.0%}</strong>'
+        '<svg class="pp-weekly-chevron" viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
+        '</summary><div class="pp-weekly-row-details">'
+        f'<div><div class="pp-weekly-h2h-heading"><strong>Head-to-head</strong><span>{h2h_label}</span></div>{h2h_stats}</div>'
+        f'<p class="pp-weekly-forecast-copy">Selected prediction: <strong>{_safe(pick["label"])} · {pick["p"]:.0%}</strong></p>'
+        '</div></details>'
+    )
+
+
 def _render_weekly() -> None:
     with connect() as conn:
         weekly = weekly_slate_data(conn)
@@ -853,50 +962,94 @@ def _render_weekly() -> None:
     scores = weekly["correct_score_slate"]
     week_start = date.fromisoformat(weekly["week_start"])
     week_end = date.fromisoformat(weekly["week_end"])
-    st.title("This week")
-    st.caption(f"{week_start:%d %b} – {week_end:%d %b %Y} · Times in UTC")
+    week_label = f"{week_start:%d %b} – {week_end:%d %b %Y}"
+    expected = f"{picks['expected_correct']:.1f} of {picks['n']}" if picks["n"] else "—"
+    all_chance = f"{picks['chance_all_correct']:.2%}" if picks["n"] else "—"
 
-    if not picks["picks"] and not scores["picks"]:
-        st.info("There are no upcoming forecasts available for this week.")
-        return
+    st.markdown(
+        '<header class="pp-weekly-header"><div>'
+        '<h1 class="pp-weekly-title">Selected match forecasts</h1>'
+        '<p class="pp-weekly-copy">Highest-probability 1X2 selections from the Premier League, '
+        'La Liga, Serie A and Bundesliga.</p>'
+        f'<p class="pp-weekly-date">{_safe(week_label)} · Times in UTC</p></div>'
+        '<div class="pp-weekly-metrics">'
+        '<div class="pp-weekly-metric"><span class="pp-weekly-metric-icon">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/>'
+        '<path d="m8 12 2.5 2.5L16 9"/></svg></span>'
+        f'<span class="pp-weekly-metric-label">Expected correct results</span><strong class="pp-weekly-metric-value">{expected}</strong></div>'
+        '<div class="pp-weekly-metric"><span class="pp-weekly-metric-icon">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16"/>'
+        '<path d="M8 15v-4m4 4V7m4 8V3"/></svg></span>'
+        f'<span class="pp-weekly-metric-label">Chance all selected results are correct</span><strong class="pp-weekly-metric-value">{all_chance}</strong></div>'
+        '</div></header>',
+        unsafe_allow_html=True,
+    )
 
-    expected = picks["expected_correct"]
-    all_chance = picks["chance_all_correct"]
-    metrics = st.columns(2)
-    metrics[0].metric(
-        "Expected correct results",
-        f"{expected:.1f} of {picks['n']}" if picks["n"] else "—",
-    )
-    metrics[1].metric(
-        "Chance all selected results are correct",
-        f"{all_chance:.2%}" if picks["n"] else "—",
-    )
-    st.caption(
-        "Up to 13 highest-probability result forecasts from the Premier League, "
-        "La Liga, Serie A and Bundesliga. Estimates, not guarantees."
-    )
+    if picks["picks"]:
+        league_counts: dict[str, int] = {}
+        league_names: dict[str, str] = {}
+        league_emblems: dict[str, str | None] = {}
+        for pick in picks["picks"]:
+            league_counts[pick["league"]] = league_counts.get(pick["league"], 0) + 1
+            league_names[pick["league"]] = pick["league_name"]
+            league_emblems[pick["league"]] = pick["league_emblem_url"]
 
-    st.subheader("Most confident result forecasts")
-    if not picks["picks"]:
-        st.info("No upcoming result forecasts are available from the selected leagues.")
-    for position, pick in enumerate(picks["picks"], start=1):
-        kickoff = datetime.fromisoformat(pick["kickoff_utc"].replace("Z", "+00:00"))
-        with st.expander(
-            f"{position}. {pick['home']} vs {pick['away']} · "
-            f"{pick['label']} · {pick['p']:.0%}",
-            expanded=False,
-        ):
-            st.caption(
-                f"{pick['league_name']} · "
-                f"{kickoff:%a %d %b, %H:%M} UTC"
+        league_codes = [code for code in LEAGUES if code in league_counts]
+        options = ["all", *league_codes]
+        if st.session_state.weekly_league_filter not in options:
+            st.session_state.weekly_league_filter = "all"
+        with st.container(key="weekly-filter-row"):
+            filter_columns = st.columns([0.75] + [1.25 if code == "PL" else 1 for code in league_codes])
+            for code, column in zip(options, filter_columns):
+                label = "All" if code == "all" else league_names[code]
+                count = len(picks["picks"]) if code == "all" else league_counts[code]
+                with column:
+                    with st.container(key=f"weekly-filter-chip-{code}"):
+                        st.button(
+                            f"{label} ({count})",
+                            key=f"weekly-filter-button-{code}",
+                            type="primary" if st.session_state.weekly_league_filter == code else "secondary",
+                            use_container_width=True,
+                            on_click=_set_weekly_league_filter,
+                            args=(code,),
+                        )
+
+        visible_picks = [
+            pick for pick in picks["picks"]
+            if st.session_state.weekly_league_filter == "all"
+            or pick["league"] == st.session_state.weekly_league_filter
+        ]
+        grouped: dict[str, list[dict]] = {}
+        for pick in visible_picks:
+            grouped.setdefault(pick["league"], []).append(pick)
+        sorted_groups = sorted(
+            grouped.items(),
+            key=lambda group: (
+                -max(pick["p"] for pick in group[1]),
+                league_names[group[0]],
+            ),
+        )
+        st.markdown(
+            '<div class="pp-weekly-table-head"><span>Date &amp; time (UTC)</span>'
+            '<span>Match</span><span>Prediction</span><span>Probability</span><span></span></div>',
+            unsafe_allow_html=True,
+        )
+        groups_markup = []
+        for code, group_picks in sorted_groups:
+            emblem = league_emblems[code]
+            emblem_markup = f'<img src="{_safe(emblem)}" alt="">' if emblem else ""
+            rows_markup = "".join(_weekly_match_markup(pick) for pick in group_picks)
+            groups_markup.append(
+                '<details class="pp-weekly-league" open><summary>'
+                f'{emblem_markup}<strong class="pp-weekly-league-name">{_safe(league_names[code])}</strong>'
+                f'<span class="pp-weekly-league-count">({len(group_picks)})</span>'
+                '<svg class="pp-weekly-chevron" viewBox="0 0 24 24" aria-hidden="true">'
+                '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
+                f'</summary><div class="pp-weekly-rows">{rows_markup}</div></details>'
             )
-            st.markdown(f"**Selected prediction: {pick['label']} · {pick['p']:.0%}**")
-            _probability_bar({
-                "p_home": pick["probs"]["H"],
-                "p_draw": pick["probs"]["D"],
-                "p_away": pick["probs"]["A"],
-                "pick": pick["event"],
-            })
+        st.markdown("".join(groups_markup), unsafe_allow_html=True)
+    else:
+        st.info("No upcoming result forecasts are available this week.")
 
     st.subheader("Correct-score forecasts")
     st.caption("A correct score is a low-probability outcome; these are the most likely scorelines available.")
@@ -911,7 +1064,8 @@ def _render_weekly() -> None:
             )
             home_col, score_col, away_col = st.columns([1, 0.45, 1], vertical_alignment="center")
             home_col.markdown(
-                f'<div class="pp-detail-team">{_safe(pick["home"])}</div>',
+                f'<div class="pp-detail-team">{_badge(pick["home"], pick.get("home_crest"), True)}'
+                f'<span>{_safe(pick["home"])}</span></div>',
                 unsafe_allow_html=True,
             )
             score_col.markdown(
@@ -919,7 +1073,8 @@ def _render_weekly() -> None:
                 unsafe_allow_html=True,
             )
             away_col.markdown(
-                f'<div class="pp-detail-team">{_safe(pick["away"])}</div>',
+                f'<div class="pp-detail-team">{_badge(pick["away"], pick.get("away_crest"), True)}'
+                f'<span>{_safe(pick["away"])}</span></div>',
                 unsafe_allow_html=True,
             )
             st.caption(f"Most likely scoreline · {pick['p']:.1%}")

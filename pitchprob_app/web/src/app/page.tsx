@@ -1,9 +1,16 @@
 import AppHeader from "@/components/AppHeader";
 import MatchesClient from "@/components/MatchesClient";
-import { getDates, getMatch, getMatches } from "@/lib/api";
+import { type TeamSide } from "@/components/MatchDetailsTabs";
+import { getDates, getMatch, getMatches, getTeamSeasonMatches } from "@/lib/api";
 import styles from "@/components/ui.module.css";
 
-type SearchParams = Promise<{ date?: string; league?: string; selected?: string; tab?: string }>;
+type SearchParams = Promise<{
+  date?: string;
+  league?: string;
+  selected?: string;
+  tab?: string;
+  team?: string;
+}>;
 
 function longDate(date: string) {
   return new Intl.DateTimeFormat("en-GB", {
@@ -43,9 +50,17 @@ export default async function MatchesPage({ searchParams }: { searchParams: Sear
       initialDetails = null;
     }
   }
+  const teamSide: TeamSide = query.team === "away" ? "away" : "home";
+  const teamMatches = initialDetails && activeTab === "team"
+    ? await getTeamSeasonMatches(
+        initialDetails.competition.code,
+        initialDetails.competition.season,
+        initialDetails[teamSide].name,
+      )
+    : null;
 
   return (
-    <div className={styles.pageGrid}>
+    <div className={`${styles.pageGrid} ${styles.matchesPage}`}>
       <AppHeader />
       <MatchesClient
         date={date}
@@ -55,6 +70,9 @@ export default async function MatchesPage({ searchParams }: { searchParams: Sear
         selectedLeague={selectedLeague}
         initialSelectedMatch={selectedMatch}
         initialDetails={initialDetails}
+        teamMatches={teamMatches}
+        teamMatchesMatchId={teamMatches ? initialDetails?.id ?? null : null}
+        teamSide={teamSide}
         nextMatchDate={nextMatch?.date ?? null}
         nextMatchLabel={nextMatch ? longDate(nextMatch.date) : null}
         datesWithMatches={datesWithMatches.map((entry) => entry.date)}

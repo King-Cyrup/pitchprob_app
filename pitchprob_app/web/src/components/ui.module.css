@@ -118,12 +118,36 @@
 .leagueChipEmpty { opacity: .6; }
 .leagueChipName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pageTitleRow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; max-width: 1200px; margin: 0 auto 16px; }
+.matchdayHero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto 16px;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(110deg, var(--surface), color-mix(in srgb, var(--accent-soft) 48%, var(--surface)));
+  box-shadow: var(--shadow);
+}
+.matchdayMain { display: flex; align-items: center; gap: 15px; min-width: 0; }
+.matchdayIcon { display: grid; flex: 0 0 48px; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); }
+.matchdayIcon svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.matchdayEyebrow { margin-bottom: 1px; color: var(--accent); font-size: 10px; font-weight: 750; letter-spacing: .12em; }
+.matchdayHero .pageTitle { margin: 0; font-size: 22px; line-height: 1.2; }
+.matchdayDate { margin-top: 3px; color: var(--muted); font-size: 12px; }
+.matchdayStats { display: flex; align-items: stretch; flex: 0 0 auto; }
+.matchdayStat { display: grid; align-content: center; gap: 1px; min-width: 96px; padding: 0 20px; border-left: 1px solid var(--line); }
+.matchdayStat strong { font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.matchdayStat span { color: var(--muted); font-size: 11px; }
 .matchRowSelected { background: color-mix(in srgb, var(--accent-soft) 60%, transparent); }
 .leagueEmblem { width: 19px; height: 19px; object-fit: contain; }
 .chipCount { font-variant-numeric: tabular-nums; }
 
 .matchLayout { display: grid; grid-template-columns: minmax(0, 13fr) minmax(0, 7fr); gap: 28px; max-width: 1200px; margin: 0 auto; align-items: start; }
 .matchListPane { min-width: 0; }
+.detailPane { min-width: 0; }
 .listHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 4px 0 10px; }
 .listHeading h2 { font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
 .listHeading span { color: var(--muted); font-size: 12px; white-space: nowrap; }
@@ -325,6 +349,7 @@
 .h2hTeamName { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .h2hScore { display: flex; align-items: center; gap: 5px; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .h2hScore span + span::before { margin-right: 5px; color: var(--muted); content: "–"; }
+.teamMatchesEmpty { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 13px; }
 .statGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); background: var(--line); }
 .stat { min-height: 72px; padding: 12px; background: var(--surface); }
 .statLabel { display: block; color: var(--muted); font-size: 11px; }
@@ -358,6 +383,8 @@
 .muted { color: var(--muted); }
 .footer { max-width: 1200px; margin: 34px auto 0; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 .pageGrid { max-width: 1200px; margin: 0 auto; }
+.matchesPage { max-width: none; }
+.matchesPage .matchdayHero, .matchesPage .controlStack, .matchesPage .matchLayout { max-width: none; }
 .twoColumn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .panel { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .panelTitle { margin-bottom: 4px; font-size: 15px; font-weight: 650; }
@@ -397,6 +424,10 @@
 .detailTeams { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; margin-bottom: 20px; }
 .detailTeam { display: grid; justify-items: center; gap: 8px; text-align: center; }
 .detailTeamName { font-size: 15px; font-weight: 650; }
+.detailTeamLink { color: inherit; text-decoration: none; }
+.detailTeamLink:hover .detailTeamName, .detailTeamLink:focus-visible .detailTeamName { color: var(--accent); }
+.detailTeamLink:focus-visible { border-radius: 10px; outline: 2px solid var(--accent); outline-offset: 5px; }
+.detailTeamAction { color: var(--accent); font-size: 10px; font-weight: 650; }
 .detailBadge { width: 48px; height: 48px; font-size: 13px; }
 .detailKickoff { color: var(--muted); font-size: 12px; text-align: center; }
 .bigProbLabels { margin-top: 9px; font-size: 13px; }
@@ -517,39 +548,66 @@
 .calmEmpty { padding: 26px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .flagRow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 
-.weeklyHeading { margin-bottom: 20px; }
-.weeklyIntro, .weeklySectionNote { color: var(--muted); font-size: 12px; }
-.weeklyIntro { margin-top: -8px; }
-.weeklyMetrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 28px; }
-.weeklyMetric { display: grid; gap: 8px; min-height: 92px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-.weeklyMetric span { color: var(--muted); font-size: 12px; }
-.weeklyMetric strong { font-size: 24px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.weeklyHeading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 20px; }
+.weeklyHeadingCopy { min-width: 0; }
+.weeklyTitle { font-size: 25px; font-weight: 750; letter-spacing: -.04em; }
+.weeklyIntro, .weeklyDateRange, .weeklySectionNote { color: var(--muted); font-size: 12px; }
+.weeklyIntro { max-width: 640px; margin-top: 5px; }
+.weeklyDateRange { margin-top: 5px; font-size: 11px; }
+.weeklyMetrics { display: grid; grid-template-columns: repeat(2, minmax(210px, 1fr)); flex: 0 1 550px; gap: 12px; margin-bottom: 0; }
+.weeklyMetric { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; gap: 2px 12px; min-height: 82px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.weeklyMetricIcon { display: grid; grid-row: 1 / span 2; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.weeklyMetricIcon svg { width: 21px; height: 21px; }
+.weeklyMetric > span:not(.weeklyMetricIcon) { color: var(--muted); font-size: 10px; line-height: 1.35; }
+.weeklyMetric strong { font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .weeklySection { margin-top: 28px; }
+.weeklyTableHeading { display: flex; justify-content: flex-end; margin-bottom: 8px; color: var(--muted); font-size: 11px; }
 .weeklySectionHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .weeklySectionHeading h2 { font-size: 17px; font-weight: 700; }
 .weeklySectionHeading > span { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .weeklySectionNote { margin: 5px 0 12px; }
-.weeklyList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.weeklyMatch { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.weeklyMatchSummary { display: grid; gap: 10px; min-height: 112px; padding: 11px 12px; cursor: pointer; list-style: none; }
-.weeklyMatchSummary::-webkit-details-marker { display: none; }
-.weeklyCardMeta { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 10px; }
-.weeklyCardMeta > img { flex: 0 0 14px; width: 14px; height: 14px; object-fit: contain; }
-.weeklyCardMeta > span { overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.weeklyCardMeta small { overflow: hidden; margin-left: auto; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.weeklyMatchup { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+.weeklyFilters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.weeklyFilters button { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.weeklyFilters button:hover { border-color: var(--accent); color: var(--ink); }
+.weeklyFilters button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.weeklyTableHeader, .weeklyRowSummary { display: grid; grid-template-columns: minmax(142px, .75fr) minmax(0, 2fr) minmax(110px, .65fr) 72px 18px; align-items: center; gap: 14px; }
+.weeklyTableHeader { padding: 0 18px 9px; color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+.weeklyLeagueGroup { overflow: hidden; margin-top: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.weeklyLeagueSummary { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 15px; background: var(--surface-2); cursor: pointer; list-style: none; }
+.weeklyLeagueSummary::-webkit-details-marker, .weeklyRowSummary::-webkit-details-marker { display: none; }
+.weeklyLeagueSummary > img { flex: 0 0 23px; width: 23px; height: 23px; object-fit: contain; }
+.weeklyLeagueSummary strong { font-size: 13px; font-weight: 700; }
+.weeklyLeagueSummary > span { color: var(--muted); font-size: 12px; }
+.weeklyLeagueSummary > svg { width: 16px; height: 16px; margin-left: auto; color: var(--muted); transition: transform 160ms ease-out; }
+.weeklyLeagueGroup[open] > .weeklyLeagueSummary > svg { transform: rotate(180deg); }
+.weeklyRows { border-top: 1px solid var(--line); }
+.weeklyRow { min-width: 0; border-bottom: 1px solid var(--line); }
+.weeklyRow:last-child { border-bottom: 0; }
+.weeklyRowSummary { min-height: 64px; padding: 8px 18px; cursor: pointer; list-style: none; }
+.weeklyRowSummary:hover { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+.weeklyRowDate { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.weeklyRowMatch { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; min-width: 0; }
 .weeklyTeam { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.weeklyTeam:last-child { justify-content: flex-end; text-align: right; }
+.weeklyAwayTeam { justify-content: flex-start; }
 .weeklyTeam strong { overflow: hidden; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.weeklyPrediction { display: grid; justify-items: center; gap: 1px; min-width: 70px; padding: 4px 10px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--accent); }
-.weeklyPrediction strong { font-size: 12px; font-weight: 750; white-space: nowrap; }
-.weeklyPrediction small { font-size: 10px; font-variant-numeric: tabular-nums; }
-.weeklyExpandIcon { position: absolute; right: 12px; bottom: 10px; width: 14px; height: 14px; color: var(--muted); transition: transform 160ms ease-out; }
-.weeklyMatchSummary { position: relative; padding-bottom: 19px; }
-.weeklyMatch[open] .weeklyExpandIcon { transform: rotate(180deg); }
-.weeklyMatchDetails { display: grid; gap: 10px; padding: 12px; border-top: 1px solid var(--line); }
-.weeklyMatchDetails > p { color: var(--muted); font-size: 12px; }
-.weeklyMatchDetails > p strong { color: var(--ink); }
+.weeklyVersus { color: var(--muted); font-size: 11px; }
+.weeklyRowPrediction { width: fit-content; padding: 5px 11px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; text-align: center; white-space: nowrap; }
+.weeklyRowProbability { color: var(--accent); font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; text-align: right; }
+.weeklyRowChevron { width: 16px; height: 16px; color: var(--muted); transition: transform 160ms ease-out; }
+.weeklyRow[open] > .weeklyRowSummary .weeklyRowChevron { transform: rotate(180deg); }
+.weeklyRowDetails { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .8fr) auto; align-items: center; gap: 18px; padding: 14px 18px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface-2) 42%, var(--surface)); }
+.weeklyH2hHeading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.weeklyH2hHeading strong { font-size: 12px; font-weight: 700; }
+.weeklyH2hHeading span { color: var(--muted); font-size: 10px; }
+.weeklyH2hStats { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; }
+.weeklyH2hStats > div { display: grid; gap: 2px; min-width: 0; }
+.weeklyH2hStats > div:nth-child(2) { text-align: center; }
+.weeklyH2hStats > div:last-child { text-align: right; }
+.weeklyH2hStats span { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.weeklyH2hStats strong { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.weeklyRowForecast { display: grid; gap: 5px; min-width: 0; }
+.weeklyRowForecast > p { color: var(--muted); font-size: 10px; }
+.weeklyRowForecast > p strong { color: var(--ink); font-weight: 650; }
 .weeklyScoreGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .weeklyScoreTitle { display: flex; align-items: center; gap: 9px; }
 .weeklyScoreTitle > svg { width: 23px; height: 23px; color: var(--accent); }
@@ -576,6 +634,15 @@
 }
 @media (max-width: 640px) {
   .pageHeader { margin-bottom: 14px; }
+  .matchdayHero { gap: 8px; margin-bottom: 14px; padding: 14px; border-radius: 14px; }
+  .matchdayMain { gap: 10px; }
+  .matchdayIcon { flex-basis: 40px; width: 40px; height: 40px; border-radius: 12px; }
+  .matchdayIcon svg { width: 19px; height: 19px; }
+  .matchdayHero .pageTitle { font-size: 19px; }
+  .matchdayDate { font-size: 10px; }
+  .matchdayStat { min-width: 52px; padding: 0 8px; }
+  .matchdayStat strong { font-size: 18px; }
+  .matchdayStat span { font-size: 9px; }
   .controlStack { margin-right: -16px; margin-left: -16px; padding: 7px 16px 10px; }
   .stripArrow { flex-basis: 44px; width: 44px; height: 44px; }
   .dateChip { min-width: 78px; min-height: 48px; }
@@ -588,10 +655,26 @@
   .rowTime strong { font-size: 12px; }
   .expanded { padding-left: 55px; }
   .selectPaneLink { display: none; }
-  .weeklyMetrics { gap: 9px; margin-bottom: 22px; }
-  .weeklyMetric { min-height: 82px; padding: 12px; border-radius: 12px; }
-  .weeklyMetric > span { font-size: 10px; }
-  .weeklyMetric strong { font-size: 20px; }
+  .weeklyHeading { display: grid; gap: 16px; }
+  .weeklyTitle { font-size: 21px; }
+  .weeklyMetrics { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .weeklyMetric { min-height: 72px; padding: 11px; border-radius: 12px; }
+  .weeklyMetric strong { font-size: 18px; }
+  .weeklyFilters { flex-wrap: nowrap; overflow-x: auto; margin-right: -16px; padding-right: 16px; scrollbar-width: none; }
+  .weeklyFilters::-webkit-scrollbar { display: none; }
+  .weeklyFilters button { min-height: 38px; padding: 0 12px; font-size: 11px; }
+  .weeklyTableHeader { display: none; }
+  .weeklyRowSummary { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "match chevron" "date prediction" "probability probability"; gap: 8px 10px; padding: 12px; }
+  .weeklyRowDate { grid-area: date; font-size: 10px; }
+  .weeklyRowMatch { grid-area: match; gap: 6px; }
+  .weeklyTeam { gap: 5px; }
+  .weeklyTeam strong { font-size: 10px; }
+  .weeklyVersus { font-size: 9px; }
+  .weeklyRowPrediction { grid-area: prediction; justify-self: end; padding: 4px 8px; font-size: 10px; }
+  .weeklyRowProbability { grid-area: probability; justify-self: start; font-size: 13px; }
+  .weeklyRowChevron { grid-area: chevron; }
+  .weeklyRowDetails { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 12px; }
+  .weeklyH2hStats { gap: 7px; }
   .weeklySectionHeading h2 { font-size: 15px; }
   .weeklyList { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .weeklyMatchSummary { min-height: 106px; }
