@@ -1,0 +1,45 @@
+# Progress Tracker
+
+Update this file whenever the current phase, active feature, or implementation state changes.
+
+## Current Phase
+Phase 7: API & System Integration — code-complete; live Grok validation blocked on xAI credits.
+
+## Current Goal
+1. ~~Connect `predict.py` snapshot writing to store original, AI, final probabilities, analysis IDs, and NO PICK status.~~ Done (verified in working tree).
+2. ~~Hook up SportMonks fixture evidence into `ai_intelligence.py`~~ Done (verified in working tree).
+3. ~~Add the Section 13 FastAPI endpoints~~ Done (verified; covered by `test_ai_and_prediction_endpoints`).
+4. ~~Update `/api/matches/{match_id}` to expose the 6-point analysis breakdown~~ Done.
+5. ~~Add CLI subcommands `ai-analyze` and `ai-status`~~ Done.
+6. ~~Add unit/integration tests for new endpoints and pipelines~~ Done (56 passed, 1 skipped).
+7. Live end-to-end Grok validation on a real fixture — blocked: xAI account out of credits / spending cap (HTTP 403 `permission-denied`).
+
+## Completed
+- **Phase 1: Repository & Architecture Audit**: Completed.
+- **Phase 2: Grok Integration (`ai_grok.py`)**: Completed. Daily request limit (13), monthly spend limit ($5), caching, token tracking, `api_usage` logging (verified: failed call logged with HTTP_403).
+- **Phase 3: AI Intelligence Engine (`ai_intelligence.py`)**: Completed.
+- **Phase 4: Model Integration (`ensemble.py`, `decide.py`)**: Completed.
+- **Phase 5: Decision engine (`decision_engine.py`)**: Completed.
+- **SportMonks Adapter (`sportmonks.py`)**: Completed.
+- **Database Schema Migrations (`db.py`)**: Completed. `connect()` now self-heals AI-era tables (`api_usage`, `ai_analyses`, `provider_cache`) idempotently on every connection, so pre-AI/refreshed DBs work without `init_db()`.
+- **Phase 7 implementation & tests**: Completed (2026-12-21). All six Section 13 endpoints, CLI `ai-analyze`/`ai-status`, snapshot AI columns, SportMonks context hookup verified in working tree; full suite green.
+- **Repo merge conflict resolution**: Completed (2026-12-21). Merge of 75db24b (2026-12-20 data refresh) resolved by taking theirs: fresher models (trained 2026-12-20), 555 fixtures (12 upcoming), identical schemas.
+
+## In Progress
+- Live Grok validation (Step 2): needs xAI credits topped up. Everything up to the HTTP call verified; tests cover the full path with mocked Grok.
+
+## Next Up
+- Phase 8: Production Hardening, Next.js frontend AI analysis UI components, and automated continuous walk-forward evaluation.
+
+## Open Questions
+- Corner and player goalscorer markets: Corner models exist for club leagues (BL1, FL1, PD, PL, SA) using Poisson/NegBinomial; national and CL lack corner stats and remain marked unavailable. Player goalscorer markets remain disabled until verified player xG and starting lineups are systematically available.
+
+## Architecture Decisions
+- **AI Authority Gated**: Grok is an advisory contextual analysis service, never an unrestricted probability generator. All outputs must pass the deterministic decision engine.
+- **Data Quality & Cutoff Protection**: Features and AI context strictly use data timestamped prior to kickoff (`cutoff < kickoff`).
+- **Immutable Snapshots**: Predictions are snapshotted before kickoff and never mutated; grading strictly evaluates snapshots against verified match outcomes.
+- **Conservative Gating**: Incomplete evidence or model disagreement < 0.40 triggers NO PICK. Max AI probability adjustment is capped at 0.05.
+- **Self-healing schema**: `db.connect()` applies idempotent AI-era `CREATE TABLE IF NOT EXISTS` migrations so any consumer (API, Streamlit, CLI) works on DBs predating the AI integration.
+
+## Sessions Note
+- 2026-12-21: Resolved 17-file merge conflict (took 2026-12-20 refresh side). Fixed `ai_analyses` missing-table crash in `/api/matches/{match_id}` by self-healing `connect()`. Tests: 56 passed, 1 skipped. Live Grok call blocked by xAI credits (HTTP 403) — user to top up.

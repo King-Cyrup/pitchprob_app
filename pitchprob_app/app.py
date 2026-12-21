@@ -517,7 +517,7 @@ _MATCH_SELECT = """
            home_crest.crest_url AS home_crest, away_crest.crest_url AS away_crest,
            p.created_at AS prediction_created_at, p.p_home, p.p_draw, p.p_away,
            p.p_over25, p.p_btts, p.xg_home, p.xg_away, p.p_over15,
-           p.markets_json, p.corners_json,
+           p.markets_json, p.corners_json, p.model_version,
            g.home_goals, g.away_goals, g.outcome,
            COALESCE(fm.neutral, 0) AS neutral,
            fm.stage AS stage
@@ -852,6 +852,78 @@ def api_match(match_id: int) -> dict:
         away_name = row["away"] or row["away_fd"]
         context = _match_context(conn, row["league"], row["home"], row["away"], row["kickoff_utc"][:10])
 
+        ai_row = conn.execute(
+            """SELECT analysis_id, created_at, analysis_json, status
+               FROM ai_analyses
+               WHERE fd_match_id = ? AND status = 'completed'
+               ORDER BY created_at DESC LIMIT 1""",
+            (match_id,),
+        ).fetchone()
+        ai_analysis_data = None
+        if ai_row and ai_row["analysis_json"]:
+            try:
+                ai_analysis_data = {
+                    "analysis_id": ai_row["analysis_id"],
+                    "created_at": ai_row["created_at"],
+                    **json.loads(ai_row["analysis_json"]),
+                }
+            except Exception:
+                ai_analysis_data = None
+
+        snapshot_cols = {r["name"] for r in conn.execute("PRAGMA table_info(forecast_snapshots)")}
+        orig_col = "original_probabilities_json" if "original_probabilities_json" in snapshot_cols else "NULL as original_probabilities_json"
+        ai_col = "ai_probabilities_json" if "ai_probabilities_json" in snapshot_cols else "NULL as ai_probabilities_json"
+        final_col = "final_probabilities_json" if "final_probabilities_json" in snapshot_cols else "NULL as final_probabilities_json"
+        ai_id_col = "ai_analysis_id" if "ai_analysis_id" in snapshot_cols else "NULL as ai_analysis_id"
+        no_pick_col = "no_pick" if "no_pick" in snapshot_cols else "0 as no_pick"
+        conf_col = "confidence" if "confidence" in snapshot_cols else "NULL as confidence"
+
+        snapshot_row = conn.execute(
+            f"""SELECT {orig_col}, {ai_col}, {final_col}, {ai_id_col}, {no_pick_col}, {conf_col}
+               FROM forecast_snapshots
+               WHERE fd_match_id = ?
+               ORDER BY created_at DESC LIMIT 1""",
+            (match_id,),
+        ).fetchone()
+
+        orig_p = None
+        final_p = None
+        ai_p = None
+        no_pick = False
+        if snapshot_row:
+            if snapshot_row["original_probabilities_json"]:
+                try:
+                    orig_p = json.loads(snapshot_row["original_probabilities_json"])
+                except Exception:
+                    pass
+            if snapshot_row["final_probabilities_json"]:
+                try:
+                    final_p = json.loads(snapshot_row["final_probabilities_json"])
+                except Exception:
+                    pass
+            if snapshot_row["ai_probabilities_json"]:
+                try:
+                    ai_p = json.loads(snapshot_row["ai_probabilities_json"])
+                except Exception:
+                    pass
+            no_pick = bool(snapshot_row["no_pick"])
+
+        if orig_p is None and forecast:
+            orig_p = {"H": forecast["p_home"], "D": forecast["p_draw"], "A": forecast["p_away"]}
+            final_p = orig_p
+            if forecast.get("pick") is None or (snapshot_row and snapshot_row["no_pick"]):
+                no_pick = True
+
+        decision = {
+            "original_probabilities": orig_p,
+            "ai_probabilities": ai_p or (ai_analysis_data.get("suggested_adjustment") if ai_analysis_data else None),
+            "final_probabilities": final_p,
+            "no_pick": no_pick,
+            "pick": None if no_pick else (pick or (max(final_p, key=final_p.get) if final_p else None)),
+            "recommendation": ai_analysis_data.get("recommendation") if ai_analysis_data else None,
+            "ai_analysis_id": (snapshot_row["ai_analysis_id"] if snapshot_row else None) or (ai_row["analysis_id"] if ai_row else None),
+        }
+
         return {
             "id": row["fd_match_id"],
             "competition": competition,
@@ -867,12 +939,394 @@ def api_match(match_id: int) -> dict:
             "flags": flags,
             "result": result,
             "context": context,
+            "ai_analysis": ai_analysis_data,
+            "decision": decision,
             "note": None if forecast else (
                 "Team name not matched yet"
                 if row["home"] is None or row["away"] is None
                 else "No forecast (not enough data)"
             ),
         }
+
+
+@app.post("/api/ai/analyze/{match_id}", dependencies=[Depends(require_login)])
+def api_ai_analyze(match_id: int) -> dict:
+    import ai_grok
+    import ai_intelligence
+    import decision_engine
+
+    try:
+        context = ai_intelligence.build_match_context(match_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Match not found")
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+    with connect() as conn:
+        existing = conn.execute(
+            """SELECT analysis_id, analysis_json, created_at
+               FROM ai_analyses
+               WHERE fd_match_id = ? AND forecast_cutoff = ? AND status = 'completed'
+               ORDER BY created_at DESC LIMIT 1""",
+            (match_id, context["forecast_cutoff"]),
+        ).fetchone()
+
+    if existing and existing["analysis_json"]:
+        analysis = json.loads(existing["analysis_json"])
+        analysis_id = existing["analysis_id"]
+    else:
+        try:
+            result = ai_intelligence.analyze_match(match_id)
+            analysis = result["analysis"]
+            analysis_id = result["analysis_id"]
+        except ai_grok.GrokConfigurationError as err:
+            raise HTTPException(status_code=503, detail=f"Grok AI service unconfigured: {err}")
+        except ai_grok.GrokUsageLimitError as err:
+            raise HTTPException(status_code=429, detail=f"Grok AI usage limit reached: {err}")
+        except ai_grok.GrokRequestError as err:
+            raise HTTPException(status_code=502, detail=f"Grok AI service request error: {err}")
+        except Exception as err:
+            raise HTTPException(status_code=500, detail=f"AI analysis failed: {err}")
+
+    decision = decision_engine.validate_decision(
+        model_probabilities=context["model"]["probabilities"],
+        ai_analysis=analysis,
+        context=context,
+    )
+
+    return {
+        "match_id": match_id,
+        "analysis_id": analysis_id,
+        "analysis": analysis,
+        "decision": decision,
+        "status": "completed",
+    }
+
+
+@app.get("/api/ai/analysis/{match_id}", dependencies=[Depends(require_login)])
+def api_ai_analysis(match_id: int) -> dict:
+    with connect() as conn:
+        row = conn.execute(
+            """SELECT analysis_id, fd_match_id, created_at, forecast_cutoff,
+                      model_version, feature_version, context_json, analysis_json, status
+               FROM ai_analyses
+               WHERE fd_match_id = ?
+               ORDER BY created_at DESC LIMIT 1""",
+            (match_id,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="No AI analysis found for this match")
+
+    analysis = json.loads(row["analysis_json"]) if row["analysis_json"] else None
+    context = json.loads(row["context_json"]) if row["context_json"] else None
+    return {
+        "analysis_id": row["analysis_id"],
+        "match_id": row["fd_match_id"],
+        "created_at": row["created_at"],
+        "forecast_cutoff": row["forecast_cutoff"],
+        "model_version": row["model_version"],
+        "feature_version": row["feature_version"],
+        "status": row["status"],
+        "analysis": analysis,
+        "context": context,
+    }
+
+
+@app.get("/api/predictions/{match_id}", dependencies=[Depends(require_login)])
+def api_prediction_detail(match_id: int) -> dict:
+    with connect() as conn:
+        match_row = conn.execute(
+            _match_select(conn) + " WHERE f.fd_match_id = ?",
+            (match_id,),
+        ).fetchone()
+        if match_row is None:
+            raise HTTPException(status_code=404, detail="Match not found")
+        if match_row["p_home"] is None:
+            raise HTTPException(status_code=404, detail="No prediction available for this match")
+
+        snapshot_cols = {r["name"] for r in conn.execute("PRAGMA table_info(forecast_snapshots)")}
+        orig_col = "original_probabilities_json" if "original_probabilities_json" in snapshot_cols else "NULL as original_probabilities_json"
+        ai_col = "ai_probabilities_json" if "ai_probabilities_json" in snapshot_cols else "NULL as ai_probabilities_json"
+        final_col = "final_probabilities_json" if "final_probabilities_json" in snapshot_cols else "NULL as final_probabilities_json"
+        ai_id_col = "ai_analysis_id" if "ai_analysis_id" in snapshot_cols else "NULL as ai_analysis_id"
+        no_pick_col = "no_pick" if "no_pick" in snapshot_cols else "0 as no_pick"
+        conf_col = "confidence" if "confidence" in snapshot_cols else "NULL as confidence"
+
+        snapshot = conn.execute(
+            f"""SELECT {orig_col}, {ai_col}, {final_col}, {ai_id_col}, {no_pick_col}, {conf_col},
+                      created_at, model_version
+               FROM forecast_snapshots
+               WHERE fd_match_id = ?
+               ORDER BY created_at DESC LIMIT 1""",
+            (match_id,),
+        ).fetchone()
+
+        ai_row = conn.execute(
+            """SELECT analysis_id, analysis_json FROM ai_analyses
+               WHERE fd_match_id = ? AND status = 'completed'
+               ORDER BY created_at DESC LIMIT 1""",
+            (match_id,),
+        ).fetchone()
+
+    orig_p = None
+    ai_p = None
+    final_p = None
+    no_pick = False
+    conf = "MODERATE CONFIDENCE"
+
+    if snapshot:
+        conf = snapshot["confidence"] or conf
+        no_pick = bool(snapshot["no_pick"])
+        if snapshot["original_probabilities_json"]:
+            try:
+                orig_p = json.loads(snapshot["original_probabilities_json"])
+            except Exception:
+                pass
+        if snapshot["ai_probabilities_json"]:
+            try:
+                ai_p = json.loads(snapshot["ai_probabilities_json"])
+            except Exception:
+                pass
+        if snapshot["final_probabilities_json"]:
+            try:
+                final_p = json.loads(snapshot["final_probabilities_json"])
+            except Exception:
+                pass
+
+    if orig_p is None:
+        orig_p = {
+            "H": match_row["p_home"],
+            "D": match_row["p_draw"],
+            "A": match_row["p_away"],
+        }
+        final_p = orig_p
+
+    if ai_row and ai_row["analysis_json"] and ai_p is None:
+        try:
+            ai_data = json.loads(ai_row["analysis_json"])
+            ai_p = ai_data.get("suggested_adjustment")
+        except Exception:
+            pass
+
+    pick = None if no_pick else (max(final_p, key=final_p.get) if final_p else None)
+
+    return {
+        "match_id": match_id,
+        "competition": match_row["league"],
+        "kickoff_utc": match_row["kickoff_utc"],
+        "home_team": match_row["home"] or match_row["home_fd"],
+        "away_team": match_row["away"] or match_row["away_fd"],
+        "model_version": match_row["model_version"] or "dc",
+        "original_probabilities": orig_p,
+        "ai_probabilities": ai_p,
+        "final_probabilities": final_p,
+        "pick": pick,
+        "confidence": conf,
+        "no_pick": no_pick,
+        "ai_analysis_id": (snapshot["ai_analysis_id"] if snapshot else None) or (ai_row["analysis_id"] if ai_row else None),
+        "created_at": snapshot["created_at"] if snapshot else match_row["prediction_created_at"],
+    }
+
+
+@app.get("/api/markets/{match_id}", dependencies=[Depends(require_login)])
+def api_markets(match_id: int) -> dict:
+    with connect() as conn:
+        row = conn.execute(
+            _match_select(conn) + " WHERE f.fd_match_id = ?",
+            (match_id,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Match not found")
+        if row["p_home"] is None:
+            raise HTTPException(status_code=404, detail="No predictions available for this match")
+
+        markets = {}
+        if row["markets_json"]:
+            try:
+                markets = json.loads(row["markets_json"])
+            except (TypeError, ValueError):
+                markets = {}
+
+        p_h = float(row["p_home"])
+        p_d = float(row["p_draw"])
+        p_a = float(row["p_away"])
+
+        double_chance = {
+            "1X": round(p_h + p_d, 4),
+            "12": round(p_h + p_a, 4),
+            "X2": round(p_d + p_a, 4),
+        }
+
+        over_under = markets.get("over", {})
+        if not over_under and row["p_over25"] is not None:
+            over_under = {
+                "1.5": row["p_over15"],
+                "2.5": row["p_over25"],
+            }
+
+        btts_yes = float(row["p_btts"]) if row["p_btts"] is not None else None
+        btts = {"yes": btts_yes, "no": round(1.0 - btts_yes, 4) if btts_yes is not None else None}
+
+        top_scores = markets.get("top_scores", [])
+        grid = markets.get("grid", [])
+
+        corners = {"available": False, "reason": "No corner data available"}
+        if row["corners_json"]:
+            try:
+                corners = json.loads(row["corners_json"])
+            except Exception:
+                pass
+        elif row["league"] not in ("UNL", "CL"):
+            from modeling import corner_forecast, load_corner_model
+            try:
+                c_model = load_corner_model(row["league"])
+                if c_model:
+                    corners = {"available": True, **corner_forecast(c_model, row["home"], row["away"])}
+            except Exception as e:
+                corners = {"available": False, "reason": str(e)}
+
+        return {
+            "match_id": match_id,
+            "competition": row["league"],
+            "markets": {
+                "1x2": {"H": p_h, "D": p_d, "A": p_a},
+                "double_chance": double_chance,
+                "goal_totals": over_under,
+                "btts": btts,
+                "correct_score": {
+                    "top_scores": top_scores,
+                    "grid": grid,
+                    "grid_other": markets.get("grid_other"),
+                },
+                "corners": corners,
+                "player_goalscorer": {
+                    "available": False,
+                    "reason": "Player-level statistics and verified lineup data are not yet integrated.",
+                },
+            },
+        }
+
+
+@app.get("/api/model/performance", dependencies=[Depends(require_login)])
+def api_model_performance(league: str | None = None) -> dict:
+    with connect() as conn:
+        snapshot_cols = {r["name"] for r in conn.execute("PRAGMA table_info(forecast_snapshots)")}
+        no_pick_sel = "s.no_pick" if "no_pick" in snapshot_cols else "0 AS no_pick"
+        conf_sel = "s.confidence" if "confidence" in snapshot_cols else "NULL AS confidence"
+        query = (
+            f"""SELECT g.fd_match_id, g.outcome, g.logloss_1x2, g.rps_1x2, g.brier_1x2,
+                      g.base_logloss_1x2, g.model_version, f.league, {no_pick_sel}, {conf_sel}
+               FROM grades g
+               JOIN fixtures f ON f.fd_match_id = g.fd_match_id
+               LEFT JOIN forecast_snapshots s ON s.fd_match_id = g.fd_match_id
+                 AND s.created_at = (
+                   SELECT fs.created_at FROM forecast_snapshots fs
+                   WHERE fs.fd_match_id = g.fd_match_id AND fs.created_at <= f.kickoff_utc
+                   ORDER BY fs.created_at DESC LIMIT 1
+                 )"""
+        )
+        params = []
+        if league:
+            query += " WHERE f.league = ?"
+            params.append(league)
+
+        rows = conn.execute(query, params).fetchall()
+
+    if not rows:
+        return {
+            "n": 0,
+            "accuracy": None,
+            "logloss": None,
+            "rps": None,
+            "brier": None,
+            "baseline_logloss": None,
+            "competitions": {},
+            "no_pick_rate": 0.0,
+        }
+
+    n = len(rows)
+    logloss_sum = sum(float(r["logloss_1x2"]) for r in rows if r["logloss_1x2"] is not None)
+    rps_sum = sum(float(r["rps_1x2"]) for r in rows if r["rps_1x2"] is not None)
+    brier_sum = sum(float(r["brier_1x2"]) for r in rows if r["brier_1x2"] is not None)
+    base_sum = sum(float(r["base_logloss_1x2"]) for r in rows if r["base_logloss_1x2"] is not None)
+    no_picks = sum(1 for r in rows if r["no_pick"])
+
+    by_comp: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        code = r["league"]
+        if code not in by_comp:
+            by_comp[code] = {"n": 0, "logloss_sum": 0.0, "rps_sum": 0.0}
+        by_comp[code]["n"] += 1
+        if r["logloss_1x2"] is not None:
+            by_comp[code]["logloss_sum"] += float(r["logloss_1x2"])
+        if r["rps_1x2"] is not None:
+            by_comp[code]["rps_sum"] += float(r["rps_1x2"])
+
+    comp_summary = {
+        code: {
+            "n": data["n"],
+            "logloss": round(data["logloss_sum"] / data["n"], 4),
+            "rps": round(data["rps_sum"] / data["n"], 4),
+        }
+        for code, data in by_comp.items()
+    }
+
+    return {
+        "n": n,
+        "logloss": round(logloss_sum / n, 4),
+        "rps": round(rps_sum / n, 4),
+        "brier": round(brier_sum / n, 4),
+        "baseline_logloss": round(base_sum / n, 4),
+        "no_pick_rate": round(no_picks / n, 4),
+        "competitions": comp_summary,
+    }
+
+
+@app.get("/api/model/comparison", dependencies=[Depends(require_login)])
+def api_model_comparison() -> dict:
+    with connect() as conn:
+        runs = conn.execute(
+            """SELECT competition, model_version, period_start, period_end,
+                      n, accuracy, logloss, baseline_logloss, brier, rps, ece, draw_recall, computed_at
+               FROM evaluation_runs
+               ORDER BY computed_at DESC"""
+        ).fetchall()
+
+        ai_count = conn.execute("SELECT COUNT(*) FROM ai_analyses").fetchone()[0]
+        usage = conn.execute(
+            """SELECT COUNT(*) as calls, COALESCE(SUM(estimated_cost_usd), 0) as cost
+               FROM api_usage WHERE provider = 'xai'"""
+        ).fetchone()
+
+    eval_items = []
+    for r in runs:
+        eval_items.append({
+            "competition": r["competition"],
+            "model_version": r["model_version"],
+            "period": f"{r['period_start']} to {r['period_end']}",
+            "matches": r["n"],
+            "logloss_model": r["logloss"],
+            "logloss_baseline": r["baseline_logloss"],
+            "rps_model": r["rps"],
+            "accuracy": r["accuracy"],
+            "ece": r["ece"],
+            "brier": r["brier"],
+        })
+
+    return {
+        "champion": "Dixon-Coles (dc)",
+        "challengers": [
+            {"version": "dc_elo50", "description": "Dixon-Coles + Elo Blend (50%)"},
+            {"version": "dc_calibrated", "description": "Multiclass-Calibrated Dixon-Coles"},
+            {"version": "ai_grok_assisted", "description": "Grok AI Contextual Assisted"},
+        ],
+        "evaluations": eval_items,
+        "ai_metrics": {
+            "total_analyses": ai_count,
+            "api_calls": usage["calls"] if usage else 0,
+            "estimated_cost_usd": round(usage["cost"], 4) if usage else 0.0,
+        },
+    }
 
 
 @app.get("/api/teams/matches", dependencies=[Depends(require_login)])

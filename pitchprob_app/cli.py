@@ -64,6 +64,12 @@ def status() -> None:
         print(f"Forecast snapshots: {conn.execute('SELECT COUNT(*) FROM forecast_snapshots').fetchone()[0]}")
         print(f"Result revisions: {conn.execute('SELECT COUNT(*) FROM result_revisions').fetchone()[0]}")
         print(f"Evaluation runs: {conn.execute('SELECT COUNT(*) FROM evaluation_runs').fetchone()[0]}")
+        print(f"AI analyses: {conn.execute('SELECT COUNT(*) FROM ai_analyses').fetchone()[0]}")
+        usage = conn.execute(
+            """SELECT COUNT(*) as calls, COALESCE(SUM(estimated_cost_usd), 0) as cost
+               FROM api_usage WHERE provider = 'xai'"""
+        ).fetchone()
+        print(f"AI API calls: {usage['calls']} (${usage['cost']:.4f} est spend)")
 
 
 def teams(league: str | None) -> None:
@@ -88,7 +94,7 @@ def main() -> None:
     parser.add_argument("command", choices=[
         "init-db", "check-access", "load-history", "sync-fixtures", "check-names", "train", "evaluate",
         "predict", "grade", "daily", "status", "teams", "report", "compare-recency", "load-international",
-        "backtest", "compare", "market-check", "tracker", "monitor"])
+        "backtest", "compare", "market-check", "tracker", "monitor", "ai-analyze", "ai-status"])
     parser.add_argument("league", nargs="?", help="league code, used by 'teams' and 'report' commands")
     parser.add_argument("--old", default=None, help="old model version for 'compare' command")
     parser.add_argument("--new", default=None, help="new model version for 'compare' command")
@@ -168,6 +174,89 @@ def main() -> None:
     elif args.command == "monitor":
         from evaluate import run_monitoring
         run_monitoring()
+    elif args.command == "ai-analyze":
+        match_id = int(args.league) if args.league and args.league.isdigit() else None
+        _run_ai_analyze(match_id)
+    elif args.command == "ai-status":
+        _run_ai_status()
+
+
+def _run_ai_analyze(match_id: int | None) -> None:
+    import ai_intelligence
+    import decision_engine
+
+    with connect() as conn:
+        if match_id is None:
+            row = conn.execute(
+                """SELECT f.fd_match_id, f.home, f.away, f.kickoff_utc
+                   FROM fixtures f
+                   JOIN predictions p ON p.fd_match_id = f.fd_match_id
+                   WHERE f.status IN ('SCHEDULED', 'TIMED')
+                   ORDER BY f.kickoff_utc LIMIT 1"""
+            ).fetchone()
+            if not row:
+                print("No upcoming fixtures with predictions found.")
+                return
+            match_id = row["fd_match_id"]
+            print(f"Analyzing next match #{match_id}: {row['home']} v {row['away']} ({row['kickoff_utc']})")
+
+    try:
+        result = ai_intelligence.analyze_match(match_id)
+    except Exception as err:
+        print(f"Analysis failed: {err}")
+        return
+
+    analysis = result["analysis"]
+    context = result["context"]
+    decision = decision_engine.validate_decision(
+        model_probabilities=context["model"]["probabilities"],
+        ai_analysis=analysis,
+        context=context,
+    )
+
+    print("\n--- PitchProb AI Match Intelligence ---")
+    print(f"Match: {context['teams']['home']} vs {context['teams']['away']} ({context['competition']})")
+    print(f"Cutoff: {context['forecast_cutoff']} | Kickoff: {context['kickoff']}")
+    print(f"\nEvidence Summary:\n  {analysis.get('evidence_summary')}")
+    print("\nSupporting Factors:")
+    for f in analysis.get("supporting_factors", []):
+        print(f"  + {f}")
+    print("Challenging Factors:")
+    for f in analysis.get("challenging_factors", []):
+        print(f"  - {f}")
+    print(f"Draw Observations: {analysis.get('draw_observations')}")
+    print(f"Recommendation: {analysis.get('recommendation')}")
+    print(f"\nDecision Engine Evaluation:")
+    print(f"  Original Probabilities: {decision['original_probabilities']}")
+    print(f"  AI Suggested:           {decision['ai_probabilities']}")
+    print(f"  Final Probabilities:    {decision['final_probabilities']}")
+    print(f"  NO PICK:                {decision['no_pick']} ({', '.join(decision['reasons']) if decision['reasons'] else 'None'})")
+    print(f"  Pick:                   {decision['pick']}")
+
+
+def _run_ai_status() -> None:
+    from config import XAI_DAILY_REQUEST_LIMIT, XAI_MONTHLY_SPEND_LIMIT_USD
+    with connect() as conn:
+        ai_analyses = conn.execute("SELECT COUNT(*), status FROM ai_analyses GROUP BY status").fetchall()
+        print("AI Analyses:")
+        if not ai_analyses:
+            print("  None recorded yet.")
+        for r in ai_analyses:
+            print(f"  {r[1]}: {r[0]}")
+        usage = conn.execute(
+            """SELECT COUNT(*) as calls,
+                      COALESCE(SUM(input_tokens), 0) as in_tok,
+                      COALESCE(SUM(output_tokens), 0) as out_tok,
+                      COALESCE(SUM(cached_input_tokens), 0) as cached_tok,
+                      COALESCE(SUM(estimated_cost_usd), 0) as cost,
+                      COALESCE(SUM(success), 0) as successes
+               FROM api_usage WHERE provider = 'xai'"""
+        ).fetchone()
+        print(f"\nxAI Grok API Usage:")
+        print(f"  Total requests: {usage['calls']} ({usage['successes']} successful)")
+        print(f"  Tokens: {usage['in_tok']} in ({usage['cached_tok']} cached), {usage['out_tok']} out")
+        print(f"  Estimated Spend: ${usage['cost']:.4f} (monthly limit: ${XAI_MONTHLY_SPEND_LIMIT_USD:.2f})")
+        print(f"  Daily request limit: {XAI_DAILY_REQUEST_LIMIT}")
 
 
 def _run_compare(args) -> None:

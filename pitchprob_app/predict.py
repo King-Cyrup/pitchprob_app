@@ -325,29 +325,42 @@ def make_predictions() -> None:
                     (fixture["fd_match_id"],),
                 ).fetchone()
                 if existing_snapshot is None:
+                    orig_probs_json = json.dumps({
+                        "H": prediction["p_home"],
+                        "D": prediction["p_draw"],
+                        "A": prediction["p_away"],
+                    }, separators=(",", ":"))
+                    no_pick_val = 1 if eligibility.get("classification") == "NO PICK" else 0
                     conn.execute(
                         """INSERT INTO forecast_snapshots
                        (fd_match_id, created_at, forecast_id, kickoff_utc, competition,
                         home_team, away_team, feature_version, predicted_score, confidence,
                         model_trained_at, model_version,
                         p_home, p_draw, p_away, p_over15, p_over25, p_btts,
-                        xg_home, xg_away, markets_json, corners_json)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        fixture["fd_match_id"], now.isoformat(),
-                        hashlib.sha256(
-                            f"{fixture['fd_match_id']}:{now.isoformat()}:{model_ver}".encode()
-                        ).hexdigest(),
-                        fixture["kickoff_utc"], code,
-                        fixture["home"], fixture["away"], "dc-v1",
-                        json.dumps(prediction["top_scores"][0] if prediction["top_scores"] else None, separators=(",", ":")),
-                        eligibility["classification"],
-                        trained_at or "", model_ver,
-                        prediction["p_home"], prediction["p_draw"], prediction["p_away"],
-                        prediction.get("p_over15"), prediction["p_over25"], prediction["btts"],
-                        prediction["xg_home"], prediction["xg_away"],
-                        json.dumps(markets, separators=(",", ":"), allow_nan=False),
+                        xg_home, xg_away, markets_json, corners_json,
+                        original_probabilities_json, ai_probabilities_json, final_probabilities_json,
+                        ai_analysis_id, no_pick)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            fixture["fd_match_id"], now.isoformat(),
+                            hashlib.sha256(
+                                f"{fixture['fd_match_id']}:{now.isoformat()}:{model_ver}".encode()
+                            ).hexdigest(),
+                            fixture["kickoff_utc"], code,
+                            fixture["home"], fixture["away"], "dc-v1",
+                            json.dumps(prediction["top_scores"][0] if prediction["top_scores"] else None, separators=(",", ":")),
+                            eligibility["classification"],
+                            trained_at or "", model_ver,
+                            prediction["p_home"], prediction["p_draw"], prediction["p_away"],
+                            prediction.get("p_over15"), prediction["p_over25"], prediction["btts"],
+                            prediction["xg_home"], prediction["xg_away"],
+                            json.dumps(markets, separators=(",", ":"), allow_nan=False),
                             json.dumps(corners, separators=(",", ":"), allow_nan=False),
+                            orig_probs_json,
+                            None,
+                            orig_probs_json,
+                            None,
+                            no_pick_val,
                         ),
                     )
                 written += 1

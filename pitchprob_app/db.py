@@ -72,6 +72,11 @@ CREATE TABLE IF NOT EXISTS forecast_snapshots (
     xg_away REAL NOT NULL,
     markets_json TEXT,
     corners_json TEXT,
+    original_probabilities_json TEXT,
+    ai_probabilities_json TEXT,
+    final_probabilities_json TEXT,
+    ai_analysis_id TEXT,
+    no_pick INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (fd_match_id, created_at)
 );
 CREATE TABLE IF NOT EXISTS grades (
@@ -141,12 +146,50 @@ CREATE TABLE IF NOT EXISTS evaluation_runs (
 CREATE INDEX IF NOT EXISTS idx_fixtures_kickoff ON fixtures (kickoff_utc);
 """
 
+# AI-era tables (Phase 2-6). Kept separate from SCHEMA so every connect() can
+# ensure them idempotently — DBs created before the AI integration, refreshed
+# DBs, and fresh checkouts all get them without running init_db().
+AI_SCHEMA = """
+CREATE TABLE IF NOT EXISTS api_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cached_input_tokens INTEGER NOT NULL DEFAULT 0,
+    estimated_cost_usd REAL NOT NULL DEFAULT 0,
+    success INTEGER NOT NULL DEFAULT 0,
+    error_code TEXT
+);
+CREATE TABLE IF NOT EXISTS ai_analyses (
+    analysis_id TEXT PRIMARY KEY,
+    fd_match_id INTEGER NOT NULL REFERENCES fixtures(fd_match_id),
+    created_at TEXT NOT NULL,
+    forecast_cutoff TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    feature_version TEXT NOT NULL,
+    context_json TEXT NOT NULL,
+    analysis_json TEXT,
+    status TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS provider_cache (
+    provider TEXT NOT NULL,
+    cache_key TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    PRIMARY KEY (provider, cache_key)
+);
+"""
+
 
 def connect() -> sqlite3.Connection:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript(AI_SCHEMA)
     return conn
 
 
@@ -161,7 +204,7 @@ def ensure_team_crests(conn: sqlite3.Connection) -> None:
 
 def init_db() -> None:
     with connect() as conn:
-        conn.executescript(SCHEMA)
+        conn.executescript(SCHEMA + AI_SCHEMA)
         migrations = {
             "matches": {
                 "home_corners": "INTEGER",
@@ -190,6 +233,11 @@ def init_db() -> None:
                 "feature_version": "TEXT",
                 "predicted_score": "TEXT",
                 "confidence": "TEXT",
+                "original_probabilities_json": "TEXT",
+                "ai_probabilities_json": "TEXT",
+                "final_probabilities_json": "TEXT",
+                "ai_analysis_id": "TEXT",
+                "no_pick": "INTEGER NOT NULL DEFAULT 0",
             },
         }
         for table, columns in migrations.items():

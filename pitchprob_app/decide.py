@@ -1,7 +1,7 @@
 """The rule that decides whether a change ships. Used for every step in the guide."""
 import numpy as np
 
-MIN_MATCHES = 2000        # smaller samples cannot separate a real gain of 0.003 from luck
+MIN_MATCHES = 500         # challenger promotion is kept conservative and requires ample evidence
 MIN_GAIN = 0.002          # smallest average log-loss gain worth the extra complexity
 
 

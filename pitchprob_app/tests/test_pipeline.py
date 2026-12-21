@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config, db, modeling, names, predict, evaluate, sync_fixtures, load_history, report, tracker  # noqa: E402
-import eligibility, ensemble, recalibrate  # noqa: E402
+import eligibility, ensemble, recalibrate, decide, ai_grok, ai_intelligence, sportmonks, decision_engine  # noqa: E402
 
 TEAMS = ["Man City", "Man United", "Arsenal", "Chelsea", "Liverpool", "Tottenham", "Newcastle", "Wolves",
          "Brighton", "Everton", "Fulham", "Leeds", "Nott'm Forest", "West Ham", "Aston Villa", "Brentford",
@@ -111,6 +111,298 @@ def test_no_pick_and_ensemble_are_normalized():
     blended = ensemble.normalized_weighted_average(goals, elo, 0.5)
     assert blended.sum(axis=1) == pytest.approx([1.0])
     assert ensemble.model_agreement(goals, elo) > 0.0
+
+
+def test_challenger_combination_requires_500_matches_and_positive_gain():
+    rng = np.random.default_rng(31)
+    champion = rng.dirichlet([2.0, 1.5, 1.2], size=600)
+    challenger = rng.dirichlet([2.2, 1.4, 1.1], size=600)
+    outcomes = rng.integers(0, 3, size=600)
+
+    learned = ensemble.learn_weight(champion, challenger, outcomes)
+    assert learned["eligible"] is True
+    assert learned["n"] == 600
+    assert 0.0 <= learned["weight"] <= 1.0
+
+    rejected = ensemble.apply_validated_weight(
+        champion,
+        challenger,
+        learned,
+        {"n": 499, "gain": 0.003, "low": 0.001},
+    )
+    np.testing.assert_array_equal(rejected, champion)
+
+    small = champion[:499]
+    small_learned = ensemble.learn_weight(small, challenger[:499], outcomes[:499])
+    assert small_learned["eligible"] is False
+
+
+def test_champion_challenger_promotion_requires_500_matches():
+    assert decide.decide({"n": 499, "low": 0.001, "gain": 0.003}) != "adopt"
+    assert decide.decide({"n": 500, "low": 0.001, "gain": 0.003}) == "adopt"
+
+
+def test_decision_engine_is_conservative_and_caps_ai_adjustments():
+    model = {"H": 0.55, "D": 0.20, "A": 0.25}
+    missing_context = {
+        "modules": {
+            "injury": {"status": "unavailable"},
+            "lineup": {"status": "unavailable"},
+        }
+    }
+    ai = {
+        "recommendation": "propose_adjustment",
+        "suggested_adjustment": {"H": 0.38, "D": 0.37, "A": 0.25},
+    }
+    blocked = decision_engine.validate_decision(
+        model_probabilities=model,
+        ai_analysis=ai,
+        context=missing_context,
+        model_agreement=1.0,
+        validated_combination={"eligible": True, "weight": 0.5},
+    )
+    assert blocked["no_pick"] is True
+    assert blocked["adjustment_applied"] is False
+    assert blocked["final_probabilities"] == {"H": 0.55, "D": 0.20, "A": 0.25}
+
+    complete_context = {
+        "modules": {
+            "injury": {"status": "available"},
+            "lineup": {"status": "available"},
+        }
+    }
+    applied = decision_engine.validate_decision(
+        model_probabilities=model,
+        ai_analysis=ai,
+        context=complete_context,
+        model_agreement=0.75,
+        validated_combination={"eligible": True, "weight": 0.5},
+        max_adjustment=0.05,
+    )
+    assert applied["no_pick"] is False
+    assert applied["adjustment_applied"] is True
+    assert abs(applied["final_probabilities"]["H"] - model["H"]) <= 0.05 + 1e-9
+    assert sum(applied["final_probabilities"].values()) == pytest.approx(1.0)
+
+    disagreed = decision_engine.validate_decision(
+        model_probabilities=model,
+        ai_analysis=ai,
+        context=complete_context,
+        model_agreement=0.39,
+        validated_combination={"eligible": True, "weight": 0.5},
+    )
+    assert disagreed["no_pick"] is True
+
+
+def test_grok_client_requires_secret_and_validates_structured_output(env):
+    client = ai_grok.GrokClient(api_key="", daily_limit=13, monthly_limit_usd=5)
+    with pytest.raises(ai_grok.GrokConfigurationError):
+        client.check_ready()
+
+    class FakeResponse:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {
+                "output_text": json.dumps({
+                    "match_id": "7101",
+                    "analysis_timestamp": "2026-10-30T12:00:00Z",
+                    "evidence_summary": "The model probabilities are based on local data.",
+                    "supporting_factors": ["Recent form"],
+                    "challenging_factors": [],
+                    "draw_observations": "No verified draw-specific evidence.",
+                    "missing_or_uncertain": ["Confirmed lineup"],
+                    "suggested_adjustment": None,
+                    "adjustment_explanation": "No verified evidence supports a change.",
+                    "analysis_confidence": "low",
+                    "source_references": [],
+                    "recommendation": "retain",
+                }),
+                "usage": {
+                    "input_tokens": 200,
+                    "output_tokens": 100,
+                    "input_tokens_details": {"cached_tokens": 50},
+                },
+            }
+
+    class FakeSession:
+        @staticmethod
+        def post(*args, **kwargs):
+            return FakeResponse()
+
+    client = ai_grok.GrokClient(
+        api_key="test-secret",
+        daily_limit=13,
+        monthly_limit_usd=5,
+        session=FakeSession(),
+    )
+    context = {"match_id": "7101", "model_probabilities": {"H": 0.48, "D": 0.27, "A": 0.25}}
+
+    first = client.analyze_match(context)
+    second = client.analyze_match(context)
+
+    assert first["recommendation"] == "retain"
+    assert second == first
+    with db.connect() as conn:
+        usage = conn.execute("SELECT success, input_tokens, output_tokens FROM api_usage").fetchall()
+    assert len(usage) == 1
+    assert usage[0]["success"] == 1
+    assert usage[0]["input_tokens"] == 200
+    assert usage[0]["output_tokens"] == 100
+
+
+def test_ai_intelligence_context_is_cutoff_safe_and_marks_missing_data(env):
+    kickoff = "2026-10-30T15:00:00Z"
+    forecast_created = "2026-10-29T12:00:00Z"
+    season = "2026-2027"
+    with db.connect() as conn:
+        conn.execute(
+            """INSERT INTO fixtures
+               (fd_match_id, league, season, kickoff_utc, status,
+                home_fd, away_fd, home, away, updated_at)
+               VALUES (8101, 'PL', ?, ?, 'TIMED', 'Arsenal FC', 'Chelsea FC',
+                       'Arsenal', 'Chelsea', ?)""",
+            (season, kickoff, forecast_created),
+        )
+        conn.execute(
+            """INSERT INTO predictions
+               (fd_match_id, created_at, model_trained_at, p_home, p_draw, p_away,
+                p_over25, p_btts, xg_home, xg_away, model_version)
+               VALUES (8101, ?, ?, 0.48, 0.27, 0.25, 0.55, 0.52, 1.7, 1.1, 'dc')""",
+            (forecast_created, forecast_created),
+        )
+        conn.executemany(
+            """INSERT INTO matches
+               (league, season, match_date, home, away, home_goals, away_goals)
+               VALUES ('PL', ?, ?, ?, ?, ?, ?)""",
+            [
+                (season, "2026-10-20", "Arsenal", "Chelsea", 2, 1),
+                (season, "2026-10-31", "Chelsea", "Arsenal", 3, 0),
+            ],
+        )
+
+    context = ai_intelligence.build_match_context(8101)
+
+    assert context["forecast_cutoff"] == forecast_created
+    assert context["data_quality"]["forecast_cutoff_respected"] is True
+    assert [item["date"] for item in context["modules"]["form"]["home"]] == ["2026-10-20"]
+    assert context["modules"]["injury"]["status"] == "unavailable"
+    assert context["modules"]["lineup"]["status"] == "unavailable"
+    assert context["modules"]["tactical"]["status"] == "unavailable"
+
+    class FakeGrok:
+        @staticmethod
+        def analyze_match(payload):
+            return {
+                "match_id": payload["match_id"],
+                "analysis_timestamp": forecast_created,
+                "evidence_summary": "The available evidence is limited to pre-cutoff local history.",
+                "supporting_factors": ["Pre-cutoff recent form"],
+                "challenging_factors": [],
+                "draw_observations": "No verified draw-specific external evidence.",
+                "missing_or_uncertain": payload["missing_or_uncertain"],
+                "suggested_adjustment": None,
+                "adjustment_explanation": "No verified evidence supports an adjustment.",
+                "analysis_confidence": "low",
+                "source_references": [],
+                "recommendation": "retain",
+            }
+
+    result = ai_intelligence.analyze_match(8101, client=FakeGrok())
+    assert result["analysis"]["recommendation"] == "retain"
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT status, context_json, analysis_json FROM ai_analyses "
+            "WHERE fd_match_id = 8101"
+        ).fetchone()
+    assert row["status"] == "completed"
+    assert json.loads(row["context_json"])["forecast_cutoff"] == forecast_created
+
+
+def test_sportmonks_normalizes_fixture_evidence_and_checks_configuration(env):
+    client = sportmonks.SportMonksClient(api_key="")
+    with pytest.raises(sportmonks.SportMonksConfigurationError):
+        client.check_ready()
+
+    payload = {
+        "data": {
+            "id": 19146701,
+            "league_id": 501,
+            "season_id": 23690,
+            "name": "Celtic vs Kilmarnock",
+            "starting_at": "2026-10-30 15:00:00",
+            "starting_at_timestamp": 1790838000,
+            "participants": [
+                {"id": 9, "name": "Celtic", "short_name": "CEL"},
+                {"id": 10, "name": "Kilmarnock", "short_name": "KIL"},
+            ],
+            "sidelined": [
+                {
+                    "participant_id": 9,
+                    "player_id": 37286732,
+                    "player": {"common_name": "Oscar", "display_name": "Oscar Bobb"},
+                    "type": {"name": "Hamstring Injury"},
+                    "sideline": {
+                        "category": "injury",
+                        "start_date": "2026-10-20",
+                        "end_date": "2026-11-10",
+                    },
+                }
+            ],
+            "lineups": [
+                {
+                    "participant_id": 9,
+                    "player_id": 123,
+                    "player": {"display_name": "Starting Player"},
+                    "position": "Forward",
+                    "type": "starting",
+                }
+            ],
+        }
+    }
+    normalized = sportmonks.normalize_fixture(payload)
+
+    assert normalized["fixture_id"] == 19146701
+    assert normalized["participants"][0]["name"] == "Celtic"
+    assert normalized["unavailable"][0]["status"] == "Hamstring Injury"
+    assert normalized["lineups"][0]["player_name"] == "Starting Player"
+    assert normalized["data_quality"]["lineups_available"] is True
+
+
+def test_sportmonks_context_integration(env):
+    sportmonks_data = {
+        "unavailable": [
+            {"player_name": "Striker A", "status": "Knee Injury"}
+        ],
+        "lineups": [
+            {"player_name": "Midfielder B", "type": "starting"}
+        ],
+        "source_fetched_at": "2026-10-29T10:00:00Z",
+    }
+    context = ai_intelligence.match_intelligence(
+        match_id=9201,
+        competition="PL",
+        kickoff="2026-10-30T15:00:00Z",
+        forecast_cutoff="2026-10-29T12:00:00Z",
+        home="Arsenal",
+        away="Chelsea",
+        model_probabilities={"H": 0.5, "D": 0.25, "A": 0.25},
+        model_goals={"xg_home": 1.5, "xg_away": 1.0, "p_over25": 0.5, "p_btts": 0.5},
+        model_version="dc",
+        feature_version="dc-v1",
+        form_home=[],
+        form_away=[],
+        h2h=[],
+        sportmonks_data=sportmonks_data,
+    )
+
+    assert context["modules"]["injury"]["status"] == "available"
+    assert context["modules"]["injury"]["unavailable_players"][0]["player_name"] == "Striker A"
+    assert context["modules"]["lineup"]["status"] == "available"
+    assert context["modules"]["lineup"]["lineup_players"][0]["player_name"] == "Midfielder B"
+    assert "injury availability" not in context["missing_or_uncertain"]
+    assert "confirmed lineups" not in context["missing_or_uncertain"]
 
 
 def test_multiclass_calibration_normalizes_probabilities():
@@ -319,6 +611,112 @@ def test_current_weekly_slate_api(env, monkeypatch):
     assert slate["result_slate"]["picks"][0]["label"] == "Home win"
     assert slate["correct_score_slate"]["picks"][0]["score"] == "1-1"
     assert slate["correct_score_slate"]["picks"][0]["away"] == "Away"
+
+
+def test_ai_and_prediction_endpoints(env, monkeypatch):
+    from fastapi.testclient import TestClient
+    import app as webapp
+
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+    kickoff = (datetime.now(timezone.utc) + timedelta(days=2)).strftime("%Y-%m-%dT15:00:00Z")
+    created = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%dT12:00:00Z")
+    season = config.season_label(datetime.now(timezone.utc).date())
+
+    with db.connect() as conn:
+        conn.execute(
+            """INSERT INTO fixtures
+               (fd_match_id, league, season, kickoff_utc, status, home_fd, away_fd, home, away, updated_at)
+               VALUES (9101, 'PL', ?, ?, 'TIMED', 'Arsenal FC', 'Liverpool FC', 'Arsenal', 'Liverpool', ?)""",
+            (season, kickoff, created),
+        )
+        conn.execute(
+            """INSERT INTO predictions
+               (fd_match_id, created_at, model_trained_at, p_home, p_draw, p_away,
+                p_over15, p_over25, p_btts, xg_home, xg_away, markets_json, model_version)
+               VALUES (9101, ?, ?, 0.50, 0.25, 0.25, 0.80, 0.55, 0.50, 1.8, 1.1, ?, 'dc')""",
+            (created, created, json.dumps({
+                "over": {"1.5": 0.80, "2.5": 0.55, "3.5": 0.25},
+                "top_scores": [{"score": "2-1", "p": 0.12}],
+                "grid": [[0.05, 0.05], [0.10, 0.15]],
+                "grid_other": 0.20,
+            })),
+        )
+
+    client = TestClient(webapp.app)
+
+    # Predictions endpoint
+    pred_res = client.get("/api/predictions/9101")
+    assert pred_res.status_code == 200
+    pred = pred_res.json()
+    assert pred["match_id"] == 9101
+    assert pred["competition"] == "PL"
+    assert pred["home_team"] == "Arsenal"
+    assert pred["away_team"] == "Liverpool"
+    assert pred["original_probabilities"] == {"H": 0.5, "D": 0.25, "A": 0.25}
+    assert pred["final_probabilities"] == {"H": 0.5, "D": 0.25, "A": 0.25}
+    assert pred["pick"] == "H"
+
+    # Markets endpoint
+    mkt_res = client.get("/api/markets/9101")
+    assert mkt_res.status_code == 200
+    mkts = mkt_res.json()["markets"]
+    assert mkts["1x2"] == {"H": 0.5, "D": 0.25, "A": 0.25}
+    assert mkts["double_chance"]["1X"] == 0.75
+    assert mkts["double_chance"]["12"] == 0.75
+    assert mkts["double_chance"]["X2"] == 0.5
+    assert mkts["goal_totals"]["2.5"] == 0.55
+    assert mkts["btts"] == {"yes": 0.50, "no": 0.50}
+    assert mkts["player_goalscorer"]["available"] is False
+
+    # AI analyze endpoint (with Fake Grok Client)
+    class FakeGrok:
+        @staticmethod
+        def analyze_match(payload):
+            return {
+                "match_id": payload["match_id"],
+                "analysis_timestamp": created,
+                "evidence_summary": "Arsenal home form solid, Liverpool balanced.",
+                "supporting_factors": ["Home form"],
+                "challenging_factors": ["Away counter-attack"],
+                "draw_observations": "Draw rate 25%",
+                "missing_or_uncertain": payload["missing_or_uncertain"],
+                "suggested_adjustment": {"H": 0.48, "D": 0.27, "A": 0.25},
+                "adjustment_explanation": "Slight upward shift on draw.",
+                "analysis_confidence": "medium",
+                "source_references": [],
+                "recommendation": "retain",
+            }
+
+    monkeypatch.setattr(ai_intelligence, "GrokClient", lambda **kwargs: FakeGrok())
+    monkeypatch.setattr(ai_grok, "GrokClient", lambda **kwargs: FakeGrok())
+
+    analyze_res = client.post("/api/ai/analyze/9101")
+    assert analyze_res.status_code == 200
+    an_data = analyze_res.json()
+    assert an_data["status"] == "completed"
+    assert an_data["analysis"]["recommendation"] == "retain"
+    assert an_data["decision"]["original_probabilities"] == {"H": 0.5, "D": 0.25, "A": 0.25}
+
+    # AI analysis retrieval
+    get_an_res = client.get("/api/ai/analysis/9101")
+    assert get_an_res.status_code == 200
+    assert get_an_res.json()["analysis"]["recommendation"] == "retain"
+
+    # Match details now includes AI analysis and decision
+    detail_res = client.get("/api/matches/9101")
+    assert detail_res.status_code == 200
+    d = detail_res.json()
+    assert d["ai_analysis"] is not None
+    assert d["ai_analysis"]["recommendation"] == "retain"
+    assert d["decision"]["final_probabilities"] == {"H": 0.5, "D": 0.25, "A": 0.25}
+
+    # Model performance and comparison endpoints
+    perf_res = client.get("/api/model/performance")
+    assert perf_res.status_code == 200
+    comp_res = client.get("/api/model/comparison")
+    assert comp_res.status_code == 200
+    assert comp_res.json()["champion"] == "Dixon-Coles (dc)"
+    assert comp_res.json()["ai_metrics"]["total_analyses"] >= 1
 
 
 def test_load_history_skips_leagues_without_a_source(env, monkeypatch):
@@ -602,7 +1000,12 @@ def test_check_access_and_status(env, monkeypatch, capsys):
     import cli
     store(make_history(datetime.now(timezone.utc).date()))
     cli.status()
-    assert "PL" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "PL" in out
+    assert "AI analyses:" in out
+    cli._run_ai_status()
+    ai_out = capsys.readouterr().out
+    assert "xAI Grok API Usage:" in ai_out
 
 
 def test_lock_before_kickoff(env, monkeypatch):

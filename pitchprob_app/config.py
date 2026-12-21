@@ -45,6 +45,18 @@ LEAGUES = {
 
 FOOTBALL_DATA_TOKEN = os.environ.get("FOOTBALL_DATA_TOKEN", "")
 FD_BASE_URL = "https://api.football-data.org/v4"
+XAI_API_KEY = os.environ.get("XAI_API_KEY", "")
+XAI_MODEL = os.environ.get("XAI_MODEL", "grok-4.7")
+XAI_API_BASE_URL = os.environ.get("XAI_API_BASE_URL", "https://api.grok.com/v1")
+XAI_DAILY_REQUEST_LIMIT = int(os.environ.get("XAI_DAILY_REQUEST_LIMIT", "13"))
+XAI_MONTHLY_SPEND_LIMIT_USD = float(os.environ.get("XAI_MONTHLY_SPEND_LIMIT_USD", "5"))
+XAI_REQUEST_TIMEOUT_SECONDS = float(os.environ.get("XAI_REQUEST_TIMEOUT_SECONDS", "30"))
+SPORTMONKS_API_KEY = os.environ.get("SPORTMONKS_API_KEY", "")
+SPORTMONKS_API_TOKEN = os.environ.get("SPORTMONKS_API_TOKEN", "")
+SPORTMONKS_API_BASE_URL = os.environ.get(
+    "SPORTMONKS_API_BASE_URL",
+    "https://api.sportmonks.com/v3/football",
+)
 
 XI = 0.0019           # time-decay rate in Dixon-Coles weighting; emphasises recent results
 TRAIN_WINDOW_DAYS = 1095
