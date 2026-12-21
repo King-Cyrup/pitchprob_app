@@ -1,0 +1,35 @@
+# Render deployment (design section 3.1): FastAPI backend + in-process
+# scheduler on one persistent disk. The Next.js frontend (pitchprob_app/web)
+# deploys separately to Vercel — see web/.env.example for its env vars.
+#
+# SQLite lives on the mounted disk via PITCHPROB_DATA_DIR; the planned
+# PostgreSQL migration will replace this when concurrent workloads need it.
+services:
+  - type: web
+    name: pitchprob-api
+    runtime: python
+    rootDir: pitchprob_app
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    disk:
+      name: pitchprob-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: PITCHPROB_DATA_DIR
+        value: /var/data
+      - key: SCHEDULER_IN_PROCESS
+        value: "1"
+      - key: AI_ANALYZE_RATE_LIMIT
+        value: "12"
+      - key: FOOTBALL_DATA_TOKEN
+        sync: false
+      - key: XAI_API_KEY
+        sync: false
+      - key: SPORTMONKS_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false

@@ -3,9 +3,12 @@ import json
 import os
 import re
 import secrets
-from collections import defaultdict
+import time
+from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from threading import Lock, Thread
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -17,9 +20,59 @@ from report import calibration_by_spread, fetch_results
 from tracker import tracker_summary
 from weekly_slate import weekly_slate_data
 
-app = FastAPI(title="PitchProb")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Optionally run the background scheduler inside the API process (§10.3).
+
+    Off by default so local `uvicorn` never starts jobs unprompted; deployments
+    set SCHEDULER_IN_PROCESS=1 (see render.yaml). The lock file still guards
+    against a second scheduler.
+    """
+    if os.environ.get("SCHEDULER_IN_PROCESS", "0") == "1":
+        def _scheduler_worker() -> None:
+            try:
+                from scheduler import run_forever
+
+                run_forever()
+            except SystemExit:
+                pass  # another instance holds the lock
+            except Exception:
+                import traceback
+
+                traceback.print_exc()
+
+        Thread(target=_scheduler_worker, name="pitchprob-scheduler", daemon=True).start()
+    yield
+
+
+app = FastAPI(title="PitchProb", lifespan=lifespan)
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
 security = HTTPBasic(auto_error=False)
+
+
+AI_ANALYZE_RATE_LIMIT = int(os.environ.get("AI_ANALYZE_RATE_LIMIT", "12"))  # per hour per client
+_ai_rate_buckets: dict[str, deque] = defaultdict(deque)
+_ai_rate_lock = Lock()
+
+
+def _check_ai_rate_limit(request: Request) -> None:
+    """Cheap per-client limiter for the expensive AI analysis endpoint (§15).
+
+    In-memory, so it resets on restart — sufficient for a single-process
+    deployment whose real protection is the Grok daily/spend caps.
+    """
+    client = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    with _ai_rate_lock:
+        bucket = _ai_rate_buckets[client]
+        while bucket and now - bucket[0] > 3600:
+            bucket.popleft()
+        if len(bucket) >= AI_ANALYZE_RATE_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many AI analysis requests from this client. Try again later.",
+            )
+        bucket.append(now)
 
 
 def require_login(credentials: HTTPBasicCredentials | None = Depends(security)) -> None:
@@ -950,10 +1003,12 @@ def api_match(match_id: int) -> dict:
 
 
 @app.post("/api/ai/analyze/{match_id}", dependencies=[Depends(require_login)])
-def api_ai_analyze(match_id: int) -> dict:
+def api_ai_analyze(match_id: int, request: Request) -> dict:
     import ai_grok
     import ai_intelligence
     import ai_pipeline
+
+    _check_ai_rate_limit(request)
 
     try:
         context = ai_intelligence.build_match_context(match_id)

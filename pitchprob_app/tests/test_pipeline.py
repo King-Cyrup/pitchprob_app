@@ -1517,3 +1517,26 @@ def test_scheduler_includes_challenger_job(env):
     statuses = {r["job"]: r["status"] for r in results}
     assert statuses["challenger_evaluation"] == "ok"
 
+
+def test_ai_analyze_endpoint_is_rate_limited(env, monkeypatch):
+    from fastapi.testclient import TestClient
+    import ai_grok
+    import ai_intelligence
+    import app as webapp
+
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+    _insert_snapshot_match(8701)
+    monkeypatch.setattr(ai_intelligence, "GrokClient", lambda **kwargs: type(
+        "FakeGrok", (), {"analyze_match": staticmethod(_retain_analysis)})())
+    monkeypatch.setattr(ai_grok, "GrokClient", lambda **kwargs: type(
+        "FakeGrok", (), {"analyze_match": staticmethod(_retain_analysis)})())
+    webapp._ai_rate_buckets.clear()
+
+    client = TestClient(webapp.app)
+    statuses = [
+        client.post("/api/ai/analyze/8701").status_code
+        for _ in range(webapp.AI_ANALYZE_RATE_LIMIT + 1)
+    ]
+    assert all(code == 200 for code in statuses[:-1])
+    assert statuses[-1] == 429
+

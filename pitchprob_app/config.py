@@ -3,7 +3,9 @@ from datetime import date
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+# PITCHPROB_DATA_DIR lets deployments point the SQLite store at a persistent
+# disk mount (e.g. Render disks) instead of the in-tree data/ directory.
+DATA_DIR = Path(os.environ.get("PITCHPROB_DATA_DIR", str(BASE_DIR / "data")))
 MODELS_DIR = BASE_DIR / "models"
 DB_PATH = DATA_DIR / "pitchprob.db"
 ALIASES_PATH = DATA_DIR / "team_aliases.csv"

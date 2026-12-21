@@ -46,8 +46,10 @@ Phase 7: API & System Integration — code-complete; live Grok validation blocke
 
 - **Scheduler / background jobs (Phase 8, design §10.3)**: Completed (2026-12-21). New `scheduler.py`: four jobs — daily pipeline (shared runner now also used by `cli daily`), SportMonks lineup refresh, AI batch, monitoring — each with a minimum-success interval recorded in `scheduler_state`; a 24h-stale-broken lock file prevents duplicate schedulers; `cli scheduler` runs a persistent loop, `--once` suits cron/Task Scheduler. Fixed a real integration gap: nothing populated the SportMonks provider cache in production — `run_lineup_refresh` now resolves upcoming fixtures to SportMonks (kickoff + normalized-name match, unresolved fixtures skipped, never guessed) and caches per-match payloads under keys containing our `fd_match_id`, which is exactly what `build_match_context` looks up (`sportmonks.cache_fixture_for_match`). Config knobs `SCHEDULER_*`; tests: 64 passed, 1 skipped.
 
+- **Production hardening (Phase 8, design §3.1/§15)**: Completed (2026-12-21). `render.yaml` defines the Render backend service with a persistent SQLite disk (`PITCHPROB_DATA_DIR`, new env override in `config.py`) and `SCHEDULER_IN_PROCESS=1` — the scheduler runs as a daemon thread inside the API process (off by default locally, lock-file guarded); frontend deploys to Vercel (`web/.env.example` documents `API_BASE_URL`/credentials); README deployment section added. Rate limiting on the expensive AI endpoint (`POST /api/ai/analyze/{match_id}`): per-client 12/hour in-memory limiter (`AI_ANALYZE_RATE_LIMIT`), tested (67 passed, 1 skipped).
+
 ## Next Up
-- Phase 8: Production Hardening (deployment config, logging, rate-limit review) and automated continuous walk-forward evaluation.
+- PostgreSQL migration when concurrent workloads demand it (design §3/§11); sports data UX polish; live Grok validation once xAI credits are added.
 - Live Grok validation once xAI credits are added (then the button's happy path and `ai-analyze --all` are one run away).
 
 ## Open Questions

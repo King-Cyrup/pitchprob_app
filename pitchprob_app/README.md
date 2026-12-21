@@ -179,6 +179,20 @@ Unset `APP_PASSWORD` (or remove the line) to leave the page open.
   `penaltyblog` library.
 - **Upcoming fixtures** from the [football-data.org](https://www.football-data.org/) free API.
 
+## Deployment
+
+The design target is a Next.js frontend on Vercel and the FastAPI backend on Render:
+
+- `render.yaml` (repo root) defines the backend service: uvicorn with a persistent
+  disk (`PITCHPROB_DATA_DIR=/var/data`) for SQLite, and `SCHEDULER_IN_PROCESS=1` so
+  the background scheduler (data pipeline, lineup refresh, AI batch, challenger
+  evaluation, monitoring) runs inside the API process. Set the secret env vars
+  (`FOOTBALL_DATA_TOKEN`, `XAI_API_KEY`, `SPORTMONKS_API_KEY`, `APP_PASSWORD`) in
+  the Render dashboard — never commit them.
+- The frontend (`web/`) deploys to Vercel; copy `web/.env.example` to configure
+  `API_BASE_URL` and the API credentials.
+- Without Render, run the scheduler separately with cron: `python cli.py scheduler --once`.
+
 ## Disclaimer
 
 Probabilities are estimates from a statistical model — not betting advice. 18+ only.
