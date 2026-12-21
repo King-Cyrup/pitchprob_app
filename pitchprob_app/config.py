@@ -58,6 +58,12 @@ SPORTMONKS_API_BASE_URL = os.environ.get(
     "https://api.sportmonks.com/v3/football",
 )
 
+# ── Scheduler (design section 10.3) ───────────────────────────────────────────
+SCHEDULER_TICK_MINUTES = int(os.environ.get("SCHEDULER_TICK_MINUTES", "30"))
+SCHEDULER_AI_BATCH_MINUTES = int(os.environ.get("SCHEDULER_AI_BATCH_MINUTES", "60"))
+SCHEDULER_LINEUP_MINUTES = int(os.environ.get("SCHEDULER_LINEUP_MINUTES", "720"))
+SCHEDULER_MONITORING_MINUTES = int(os.environ.get("SCHEDULER_MONITORING_MINUTES", str(7 * 24 * 60)))
+
 XI = 0.0019           # time-decay rate in Dixon-Coles weighting; emphasises recent results
 TRAIN_WINDOW_DAYS = 1095
 SEASONS_BACK = 3      # how many completed seasons to train on (plus the current one)

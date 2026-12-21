@@ -24,8 +24,16 @@ uvicorn app:app --port 8080         # run the web app
 ```
 
 `python cli.py` subcommands: `init-db`, `check-access`, `load-history`, `sync-fixtures`,
-`check-names`, `train`, `evaluate`, `predict`, `grade`, `daily`, `status`, `teams <CODE>`.
+`check-names`, `train`, `evaluate`, `predict`, `grade`, `daily`, `status`, `teams <CODE>`,
+`ai-analyze [match_id] [--all]`, `ai-status`, `scheduler [--once]`.
 The optional `league` argument is only used by `teams`.
+
+`scheduler` runs the background jobs of the AI design (section 10.3): the daily data
+pipeline, a SportMonks lineup refresh for the upcoming window, the AI batch over
+eligible fixtures, and model monitoring — each with a minimum interval recorded in a
+`scheduler_state` table, guarded by a lock file that prevents duplicate schedulers.
+`--once` suits cron/Windows Task Scheduler; without it a persistent loop runs every
+`SCHEDULER_TICK_MINUTES`.
 
 ## Architecture
 

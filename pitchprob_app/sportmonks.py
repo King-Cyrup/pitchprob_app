@@ -188,6 +188,31 @@ class SportMonksClient:
         return payload
 
 
+def cache_fixture_for_match(
+    fixture_item: dict[str, Any],
+    fd_match_id: int,
+    expires_at: datetime,
+) -> bool:
+    """Cache one fixture payload under a key containing our fd_match_id.
+
+    `build_match_context` looks SportMonks evidence up with
+    `cache_key LIKE '%<fd_match_id>%'`, so the resolver writes per-match keys
+    (`{"fd_match_id": ..., "fixture_id": ...}`) wrapping the fixture dict in
+    the `{"data": ...}` shape `normalize_fixture` expects.
+    """
+    data = fixture_item.get("data") if isinstance(fixture_item, dict) else None
+    if data is None and isinstance(fixture_item, dict):
+        data = fixture_item
+    if not isinstance(data, dict):
+        return False
+    cache_key = json.dumps(
+        {"fd_match_id": fd_match_id, "fixture_id": data.get("id")},
+        sort_keys=True,
+    )
+    _cache_put("sportmonks", cache_key, {"data": data}, expires_at)
+    return True
+
+
 def normalize_fixture(payload: dict[str, Any]) -> dict[str, Any]:
     data = payload.get("data")
     if not isinstance(data, dict):

@@ -94,12 +94,15 @@ def main() -> None:
     parser.add_argument("command", choices=[
         "init-db", "check-access", "load-history", "sync-fixtures", "check-names", "train", "evaluate",
         "predict", "grade", "daily", "status", "teams", "report", "compare-recency", "load-international",
-        "backtest", "compare", "market-check", "tracker", "monitor", "ai-analyze", "ai-status"])
+        "backtest", "compare", "market-check", "tracker", "monitor", "ai-analyze", "ai-status",
+        "scheduler"])
     parser.add_argument("league", nargs="?", help="league code, used by 'teams' and 'report' commands")
     parser.add_argument("--old", default=None, help="old model version for 'compare' command")
     parser.add_argument("--new", default=None, help="new model version for 'compare' command")
     parser.add_argument("--all", action="store_true",
                         help="ai-analyze: analyze all eligible upcoming fixtures")
+    parser.add_argument("--once", action="store_true",
+                        help="scheduler: run a single tick and exit (for cron)")
     args = parser.parse_args()
     init_db()
     if args.command == "init-db":
@@ -125,33 +128,20 @@ def main() -> None:
     elif args.command == "grade":
         from predict import grade_predictions; grade_predictions()
     elif args.command == "daily":
-        from load_history import load_history
-        from modeling import train_all
-        from predict import grade_predictions, make_predictions
-        from sync_fixtures import load_international_results, sync_fixtures
+        from scheduler import run_daily_pipeline
 
-        stages = [
-            ("1/6 international results", load_international_results),
-            ("2/6 club results", lambda: load_history(seasons_to_load())),
-            ("3/6 fixtures", sync_fixtures),
-            ("4/6 train", train_all),
-            ("5/6 predict", make_predictions),
-            ("6/6 grade", grade_predictions),
-        ]
-        failed = 0
-        errored = []
-        for label, fn in stages:
-            print(label)
-            try:
-                fn()
-            except Exception:
-                traceback.print_exc()
-                failed += 1
-                errored.append(label)
+        failed, errored = run_daily_pipeline()
         if failed:
             raise SystemExit(
                 f"{failed} stage(s) failed: {', '.join(errored)} — see errors above."
             )
+    elif args.command == "scheduler":
+        from scheduler import run_forever, run_once
+
+        if args.once:
+            run_once()
+        else:
+            run_forever()
     elif args.command == "report":
         from report import print_report
         print_report(args.league)

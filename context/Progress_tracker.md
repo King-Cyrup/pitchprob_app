@@ -44,8 +44,10 @@ Phase 7: API & System Integration — code-complete; live Grok validation blocke
 
 - **Next.js AI analysis UI (Phase 8, design §14.2)**: Completed (2026-12-21). New "AI analysis" tab on the match detail page (`AiAnalysisPanel`): model → AI-suggested → final probability ledger, NO PICK state with missing-evidence list, Grok evidence block (supporting/challenging factors, draw observations), data-quality indicators, analysis timestamp and model version, advisory disclaimer. On-demand workflow (§10.2): "Run AI analysis" client button → Next route handler proxy (`/api/ai/analyze/[id]`) → FastAPI → Grok, with working/error states and friendly failure messages. Verified end-to-end in a browser (desktop + mobile screenshots): empty state, button flow, and the real 403 no-credits error path all render correctly. Web typecheck and `next build` pass; Python suite 60 passed, 1 skipped.
 
+- **Scheduler / background jobs (Phase 8, design §10.3)**: Completed (2026-12-21). New `scheduler.py`: four jobs — daily pipeline (shared runner now also used by `cli daily`), SportMonks lineup refresh, AI batch, monitoring — each with a minimum-success interval recorded in `scheduler_state`; a 24h-stale-broken lock file prevents duplicate schedulers; `cli scheduler` runs a persistent loop, `--once` suits cron/Task Scheduler. Fixed a real integration gap: nothing populated the SportMonks provider cache in production — `run_lineup_refresh` now resolves upcoming fixtures to SportMonks (kickoff + normalized-name match, unresolved fixtures skipped, never guessed) and caches per-match payloads under keys containing our `fd_match_id`, which is exactly what `build_match_context` looks up (`sportmonks.cache_fixture_for_match`). Config knobs `SCHEDULER_*`; tests: 64 passed, 1 skipped.
+
 ## Next Up
-- Phase 8: Production Hardening (scheduler/background job for `ai-analyze --all`, deployment config) and automated continuous walk-forward evaluation.
+- Phase 8: Production Hardening (deployment config, logging, rate-limit review) and automated continuous walk-forward evaluation.
 - Live Grok validation once xAI credits are added (then the button's happy path and `ai-analyze --all` are one run away).
 
 ## Open Questions
