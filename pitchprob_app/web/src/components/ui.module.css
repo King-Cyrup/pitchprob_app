@@ -734,3 +734,52 @@
   .scoreGrid { font-size: 9px; }
   .scoreGrid td { height: 22px; }
 }
+
+/* AI analysis panel */
+.aiLedger { display: grid; gap: 8px; margin: 14px 0; }
+.aiProbRow { display: grid; grid-template-columns: 108px minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 12px; }
+.aiProbRowFinal { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.aiProbLabel { color: var(--muted); font-size: 12px; font-weight: 550; }
+.aiProbRowFinal .aiProbLabel { color: var(--ink); }
+.aiProbTrack { display: flex; width: 100%; height: 8px; overflow: hidden; border-radius: 999px; background: var(--surface-2); }
+.aiProbSegment { display: block; min-width: 0; height: 100%; background: #858f9e; }
+.aiProbSegment + .aiProbSegment { border-left: 1px solid var(--bg); }
+.aiProbSegmentPick { background: var(--accent); }
+.aiProbRowFinal .aiProbSegmentPick { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent); }
+.aiProbValues { display: flex; gap: 12px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.aiProbValues strong { color: var(--ink); font-weight: 650; }
+.aiProbValuePick { color: var(--accent); }
+.aiProbValuePick strong { color: var(--accent); }
+.aiLedgerNote { margin-top: 2px; color: var(--muted); font-size: 12px; }
+.aiNoPickTitle { margin: 0 0 4px; font-size: 14px; font-weight: 650; color: var(--ink); }
+.aiEvidence { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.aiEvidenceSummary { margin: 0 0 10px; color: var(--ink); font-size: 14px; line-height: 1.55; }
+.aiFactorColumns { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.aiFactorsTitle { display: flex; align-items: baseline; gap: 6px; margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.aiFactorsTitle span { font-weight: 750; }
+.aiFactors ul { display: grid; gap: 3px; margin: 0; padding: 0 0 0 16px; color: var(--ink); font-size: 13px; line-height: 1.5; }
+.aiDrawNote { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.5; }
+.aiDataQualityNote { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.aiMissingList { display: grid; gap: 2px; margin: 0; padding: 0 0 0 16px; color: var(--ink); font-size: 13px; }
+.aiMeta { margin: 14px 0 4px; color: var(--muted); font-size: 11px; }
+.aiDisclaimer { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.aiRequest { display: grid; gap: 8px; margin-top: 12px; }
+.aiRequestButton {
+  justify-self: start;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.aiRequestButton:disabled { opacity: .75; cursor: progress; }
+.aiRequestError { margin: 0; color: var(--miss); font-size: 12px; }
+.aiRequestNote { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; max-width: 62ch; }
+@media (max-width: 640px) {
+  .aiProbRow { grid-template-columns: 1fr; gap: 4px; }
+  .aiFactorColumns { grid-template-columns: 1fr; }
+}

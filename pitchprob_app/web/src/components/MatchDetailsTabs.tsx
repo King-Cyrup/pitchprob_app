@@ -4,6 +4,7 @@ import type { MatchDetails, Outcome, TeamSeasonMatchesResponse } from "@/lib/typ
 import ProbabilityBar from "@/components/ProbabilityBar";
 import TeamBadge from "@/components/TeamBadge";
 import ValidationBadge from "@/components/ValidationBadge";
+import AiAnalysisPanel from "@/components/AiAnalysisPanel";
 import styles from "./ui.module.css";
 
 export const DETAIL_TABS = [
@@ -13,6 +14,7 @@ export const DETAIL_TABS = [
   { id: "corners", label: "Corners" },
   { id: "form", label: "Form & H2H" },
   { id: "team", label: "Team matches" },
+  { id: "ai", label: "AI analysis" },
 ] as const;
 
 export type DetailTabId = (typeof DETAIL_TABS)[number]["id"];
@@ -778,6 +780,7 @@ export default function MatchDetailsTabs({
           )}
         </section>
       )}
+      {tab === "ai" && <AiAnalysisPanel match={match} />}
     </>
   );
 }

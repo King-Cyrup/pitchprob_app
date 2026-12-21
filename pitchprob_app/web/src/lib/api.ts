@@ -82,3 +82,43 @@ export function getInsights(source: "live" | "backtest"): Promise<InsightsRespon
 export function getWeeklySlate(): Promise<WeeklySlateResponse> {
   return get("/api/slates/current", 0, false);
 }
+
+/**
+ * Request on-demand AI analysis for a match (design section 10.2). Grok can
+ * take well over the page-fetch timeout, so this uses its own 90s budget.
+ */
+export async function analyzeMatch(id: number): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}/api/ai/analyze/${id}`, {
+      method: "POST",
+      headers: headers(),
+      signal: AbortSignal.timeout(90_000),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new Error("The AI analysis did not finish within 90 seconds. Try again in a moment.");
+    }
+    throw new Error("The AI analysis service could not be reached.");
+  }
+  if (response.ok) {
+    await response.json();
+    return;
+  }
+  // Surface the data service's own explanation (usage limits, configuration).
+  let detail: string | null = null;
+  try {
+    detail = (await response.json())?.detail ?? null;
+  } catch {
+    detail = null;
+  }
+  if (response.status === 404 && !detail) {
+    throw new Error("404");
+  }
+  if (detail?.includes("403")) {
+    throw new Error(
+      "The AI service rejected the request. The xAI account needs credits or a higher spending limit before analysis can run.",
+    );
+  }
+  throw new Error(detail || `The AI analysis service returned ${response.status}.`);
+}

@@ -113,6 +113,34 @@ export type MatchContext = {
   avg_goals_away: number | null;
 };
 
+export type AiProbabilities = Record<Outcome, number> | null;
+
+/** One completed Grok analysis, as returned inside GET /api/matches/{id}. */
+export type AiAnalysis = {
+  analysis_id: string;
+  created_at: string;
+  evidence_summary?: string | null;
+  supporting_factors?: string[];
+  challenging_factors?: string[];
+  draw_observations?: string | null;
+  missing_or_uncertain?: string[];
+  suggested_adjustment?: AiProbabilities;
+  adjustment_explanation?: string | null;
+  analysis_confidence?: string | null;
+  recommendation?: "retain" | "review" | "propose_adjustment" | (string & {});
+};
+
+/** The decision-engine verdict exposed by GET /api/matches/{id}. */
+export type AiDecision = {
+  original_probabilities: AiProbabilities;
+  ai_probabilities: AiProbabilities;
+  final_probabilities: AiProbabilities;
+  no_pick: boolean;
+  pick: Outcome | null;
+  recommendation?: string | null;
+  ai_analysis_id?: string | null;
+};
+
 /** The shape returned by GET /api/matches/{id}. */
 export type MatchDetails = {
   id: number;
@@ -143,6 +171,8 @@ export type MatchDetails = {
   flags: Array<{ side: string; type: string; days: number }>;
   result: MatchResult | null;
   context: MatchContext;
+  ai_analysis: AiAnalysis | null;
+  decision: AiDecision;
   note: string | null;
 };
 
