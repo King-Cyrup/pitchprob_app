@@ -1138,12 +1138,18 @@ def test_ai_decision_persists_immutable_snapshot_version(env):
         ).fetchone()[0] == 2
 
 
+def _kickoff_in_hours(hours: float) -> str:
+    """Kickoff timestamp relative to now, inside the AI batch kickoff window."""
+    dt = datetime.now(timezone.utc) + timedelta(hours=hours)
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def test_ai_batch_skips_cached_and_stops_on_usage_limit(env, monkeypatch):
     import ai_grok
     import ai_pipeline
 
-    for mid, hour in ((8302, 12), (8303, 15), (8304, 17)):
-        _insert_snapshot_match(mid, kickoff=f"2026-12-30T{hour:02d}:00:00Z")
+    for mid, hours in ((8302, 14), (8303, 20), (8304, 26)):
+        _insert_snapshot_match(mid, kickoff=_kickoff_in_hours(hours))
 
     class LimitedGrok:
         calls = 0
@@ -1181,8 +1187,8 @@ def test_ai_batch_continues_after_per_match_request_error(env):
     import ai_grok
     import ai_pipeline
 
-    for mid, hour in ((8312, 12), (8313, 15)):
-        _insert_snapshot_match(mid, kickoff=f"2026-12-30T{hour:02d}:00:00Z")
+    for mid, hours in ((8312, 14), (8313, 20)):
+        _insert_snapshot_match(mid, kickoff=_kickoff_in_hours(hours))
 
     class FlakyGrok:
         @staticmethod
@@ -1195,6 +1201,33 @@ def test_ai_batch_continues_after_per_match_request_error(env):
     assert [f["match_id"] for f in summary["failed"]] == [8312]
     assert summary["analyzed"] == [8313]
     assert summary["stopped"] is None
+
+
+def test_ai_batch_ignores_fixtures_outside_kickoff_window(env, monkeypatch):
+    import ai_pipeline
+
+    _insert_snapshot_match(8322, kickoff=_kickoff_in_hours(20))       # inside window
+    _insert_snapshot_match(8323, kickoff=_kickoff_in_hours(24 * 6))   # 6 days out
+
+    class RecordingGrok:
+        billed = []
+
+        @classmethod
+        def analyze_match(cls, payload):
+            cls.billed.append(int(payload["match_id"]))
+            return _retain_analysis(payload)
+
+    summary = ai_pipeline.run_batch(client=RecordingGrok)
+    assert summary["analyzed"] == [8322]
+    assert RecordingGrok.billed == [8322]
+
+    # Widening the window to 7 days makes the far fixture eligible again.
+    import config
+    monkeypatch.setattr(config, "AI_BATCH_KICKOFF_WINDOW_HOURS", 7 * 24)
+    summary = ai_pipeline.run_batch(client=RecordingGrok)
+    assert summary["skipped_cached"] == [8322]  # 8322 re-gated from cache, not re-billed
+    assert summary["analyzed"] == [8323]
+    assert sorted(RecordingGrok.billed) == [8322, 8323]
 
 
 def test_cli_ai_analyze_persists_decision(env, capsys, monkeypatch):

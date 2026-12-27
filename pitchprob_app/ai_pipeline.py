@@ -18,6 +18,7 @@ import json
 from typing import Any
 
 import db
+import config
 import decision_engine
 
 
@@ -143,7 +144,14 @@ def _persist_ai_snapshot(match_id: int, analysis_id: str, decision: dict[str, An
 
 
 def eligible_matches() -> list[int]:
-    """Upcoming fixtures with a prediction and a snapshot, in kickoff order."""
+    """Upcoming fixtures with a prediction and a snapshot, in kickoff order.
+
+    Only fixtures kicking off within `AI_BATCH_KICKOFF_WINDOW_HOURS` are
+    eligible: lineup and late-news evidence is only meaningful close to kickoff,
+    and a far-out fixture would be re-billed at its next forecast cutoff anyway.
+    Read at call time so tests and deployments can tune it via config/.env.
+    """
+    window_hours = int(getattr(config, "AI_BATCH_KICKOFF_WINDOW_HOURS", 48))
     with db.connect() as conn:
         rows = conn.execute(
             """SELECT f.fd_match_id
@@ -152,15 +160,18 @@ def eligible_matches() -> list[int]:
                JOIN forecast_snapshots s ON s.fd_match_id = f.fd_match_id
                WHERE f.status IN ('SCHEDULED', 'TIMED')
                  AND f.kickoff_utc > datetime('now')
+                 AND f.kickoff_utc <= datetime('now', ?)
                GROUP BY f.fd_match_id
-               ORDER BY f.kickoff_utc"""
+               ORDER BY f.kickoff_utc""",
+            (f"+{window_hours} hours",),
         ).fetchall()
     return [row["fd_match_id"] for row in rows]
 
 
 def run_batch(client: Any | None = None, limit: int | None = None) -> dict[str, Any]:
     """Analyze eligible upcoming fixtures until the batch limit or the daily
-    Grok budget is exhausted (design section 10.1).
+    Grok budget is exhausted (design section 10.1). Eligibility is limited to
+    fixtures inside the kickoff window (config.AI_BATCH_KICKOFF_WINDOW_HOURS).
 
     Fixtures whose current-cutoff analysis already exists are re-gated and
     re-recorded idempotently but never re-billed. Stops the whole batch on

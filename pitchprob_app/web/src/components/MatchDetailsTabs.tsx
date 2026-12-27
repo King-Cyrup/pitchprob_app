@@ -5,6 +5,7 @@ import ProbabilityBar from "@/components/ProbabilityBar";
 import TeamBadge from "@/components/TeamBadge";
 import ValidationBadge from "@/components/ValidationBadge";
 import AiAnalysisPanel from "@/components/AiAnalysisPanel";
+import WheelScroller from "@/components/WheelScroller";
 import styles from "./ui.module.css";
 
 export const DETAIL_TABS = [
@@ -347,7 +348,7 @@ export default function MatchDetailsTabs({
         </div>
       </section>
 
-      <nav className={styles.tabs} aria-label="Match details">
+      <WheelScroller className={styles.tabs} ariaLabel="Match details">
         {DETAIL_TABS.map((item) => (
           <Link
             key={item.id}
@@ -359,7 +360,7 @@ export default function MatchDetailsTabs({
             {item.label}
           </Link>
         ))}
-      </nav>
+      </WheelScroller>
 
       {tab === "overview" && (
         <section className={styles.section} aria-labelledby="overview-heading">

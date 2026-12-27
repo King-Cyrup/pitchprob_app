@@ -53,6 +53,9 @@ XAI_API_BASE_URL = os.environ.get("XAI_API_BASE_URL", "https://api.grok.com/v1")
 XAI_DAILY_REQUEST_LIMIT = int(os.environ.get("XAI_DAILY_REQUEST_LIMIT", "13"))
 XAI_MONTHLY_SPEND_LIMIT_USD = float(os.environ.get("XAI_MONTHLY_SPEND_LIMIT_USD", "5"))
 XAI_REQUEST_TIMEOUT_SECONDS = float(os.environ.get("XAI_REQUEST_TIMEOUT_SECONDS", "30"))
+# Only fixtures kicking off within this many hours are sent to Grok; farther-out
+# fixtures would be re-billed again at their next forecast cutoff anyway.
+AI_BATCH_KICKOFF_WINDOW_HOURS = int(os.environ.get("AI_BATCH_KICKOFF_WINDOW_HOURS", "48"))
 SPORTMONKS_API_KEY = os.environ.get("SPORTMONKS_API_KEY", "")
 SPORTMONKS_API_TOKEN = os.environ.get("SPORTMONKS_API_TOKEN", "")
 SPORTMONKS_API_BASE_URL = os.environ.get(
