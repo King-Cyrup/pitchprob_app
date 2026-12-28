@@ -171,11 +171,15 @@ def resolve_schedule_matches(
     payload: dict[str, Any],
     fixtures: list[dict[str, Any]],
     kickoff_tolerance_hours: float = 2.0,
+    team_names_match: Any | None = None,
 ) -> list[tuple[int, dict[str, Any]]]:
-    """Match SportMonks between-window fixture items to our fixtures.
+    """Match between-window fixture items to our fixtures.
 
     A match requires the same kickoff (within tolerance) and both team names
-    equal after normalization. Unresolved fixtures are skipped — never guessed.
+    equal after normalization — or, when `team_names_match(ours, theirs)` is
+    supplied, accepted by that comparator (ESPN display names differ from our
+    model names: "Hull" vs "Hull City", "Man City" vs "Manchester City").
+    Unresolved fixtures are skipped — never guessed.
     """
     items = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(items, list):
@@ -195,6 +199,11 @@ def resolve_schedule_matches(
         key = (_resolve_name(sm_home), _resolve_name(sm_away))
         indexed.setdefault(key, []).append((starts, item))
 
+    def names_equal(ours: str, theirs: str) -> bool:
+        return ours == theirs
+
+    compare = team_names_match or names_equal
+
     matches: list[tuple[int, dict[str, Any]]] = []
     for fixture in fixtures:
         home = _resolve_name(fixture.get("home"))
@@ -204,11 +213,14 @@ def resolve_schedule_matches(
         kickoff = fixture.get("kickoff_dt")
         if not isinstance(kickoff, datetime):
             continue
-        for starts, item in indexed.get((home, away), []):
-            delta = abs((starts - kickoff).total_seconds())
-            if delta <= kickoff_tolerance_hours * 3600:
-                matches.append((int(fixture["fd_match_id"]), item))
-                break
+        for (sm_home, sm_away), candidates in indexed.items():
+            if not (compare(home, sm_home) and compare(away, sm_away)):
+                continue
+            for starts, item in candidates:
+                delta = abs((starts - kickoff).total_seconds())
+                if delta <= kickoff_tolerance_hours * 3600:
+                    matches.append((int(fixture["fd_match_id"]), item))
+                    break
     return matches
 
 
@@ -283,9 +295,12 @@ def run_lineup_refresh() -> tuple[bool, str]:
     if provider == "espn":
         league_codes = sorted({str(f["league"]) for f in fixtures if f.get("league")})
         payload = client.get_fixtures_between(start, end, league_codes=league_codes)
+        matches = resolve_schedule_matches(
+            payload, fixtures, team_names_match=espn.names_match
+        )
     else:
         payload = client.get_fixtures_between(start, end)
-    matches = resolve_schedule_matches(payload, fixtures)
+        matches = resolve_schedule_matches(payload, fixtures)
     expires_at = datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
 
     cache_fixture = (

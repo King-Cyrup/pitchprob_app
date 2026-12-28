@@ -1560,6 +1560,40 @@ def test_lineup_refresh_resolves_and_caches_per_match(env, monkeypatch):
     assert other == []
 
 
+def test_espn_names_match_and_alias_resolver(env):
+    import espn
+    import scheduler
+
+    # Exact, alias, and containment matches; non-matches stay non-matches.
+    assert espn.names_match("Arsenal", "Arsenal") is True
+    assert espn.names_match("Man City", "Manchester City") is True
+    assert espn.names_match("Tottenham", "Tottenham Hotspur") is True
+    assert espn.names_match("Hull", "Hull City") is True
+    assert espn.names_match("Brighton", "Brighton & Hove Albion") is True
+    assert espn.names_match("Nott'm Forest", "Nottingham Forest") is True
+    assert espn.names_match("Wolves", "Wolverhampton Wanderers") is True
+    assert espn.names_match("Everton", "Liverpool") is False
+    assert espn.names_match("Leeds", "Manchester United") is False
+
+    # The resolver accepts the comparator and still requires kickoff agreement.
+    kickoff = datetime.now(timezone.utc) + timedelta(hours=20)
+    payload = {"data": [
+        {"id": "evt1", "name": "Hull City vs Leeds United",
+         "starting_at_timestamp": int(kickoff.timestamp())},
+    ]}
+    matched = scheduler.resolve_schedule_matches(payload, [
+        {"fd_match_id": 8601, "home": "Hull", "away": "Leeds",
+         "kickoff_dt": kickoff + timedelta(minutes=30)},
+    ], team_names_match=espn.names_match)
+    assert [(m[0], m[1]["id"]) for m in matched] == [(8601, "evt1")]
+
+    # Without the comparator, the same payload stays unresolved (old behavior).
+    strict = scheduler.resolve_schedule_matches(payload, [
+        {"fd_match_id": 8601, "home": "Hull", "away": "Leeds", "kickoff_dt": kickoff},
+    ])
+    assert strict == []
+
+
 def test_scheduler_lineup_refresh_job_end_to_end(env, monkeypatch):
     import config
     import scheduler

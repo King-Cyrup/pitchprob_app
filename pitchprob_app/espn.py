@@ -36,6 +36,45 @@ def _resolve_name(name: Any) -> str:
     return re.sub(r"[^a-z0-9]", "", str(name or "").lower())
 
 
+# Our model names (football-data.co.uk spelling) that differ from ESPN display
+# names in ways normalization alone cannot bridge (e.g. "Man City" is not a
+# substring of "Manchester City").
+_ALIASES: dict[str, tuple[str, ...]] = {
+    "mancity": ("manchestercity",),
+    "manunited": ("manchesterunited",),
+    "nottmforest": ("nottinghamforest",),
+    "newcastle": ("newcastleunited",),
+    "wolves": ("wolverhamptonwanderers",),
+    "spurs": ("tottenhamhotspur",),
+    "westham": ("westhamunited",),
+    "levante": ("levanteud",),
+    "sportinggijon": ("realsportinggijon",),
+}
+
+
+def names_match(ours: str, theirs: str) -> bool:
+    """Comparator for fixture-vs-ESPN team names: exact, alias, or containment.
+
+    Containment requires at least 4 normalized characters so "Hull" matches
+    "Hull City" while short city fragments never match on their own. Both
+    teams must also agree and the kickoff must be within tolerance, so a
+    loose comparator cannot mis-resolve a fixture to the wrong match.
+    """
+    ours_key = _resolve_name(ours)
+    theirs_key = _resolve_name(theirs)
+    if not ours_key or not theirs_key:
+        return False
+    if ours_key == theirs_key:
+        return True
+    if theirs_key in _ALIASES.get(ours_key, ()):
+        return True
+    if len(ours_key) >= 4 and ours_key in theirs_key:
+        return True
+    if len(theirs_key) >= 4 and theirs_key in ours_key:
+        return True
+    return False
+
+
 def _slug_for(league_code: str) -> str | None:
     entry = config.LEAGUES.get(league_code) or {}
     return entry.get("espn_slug")
