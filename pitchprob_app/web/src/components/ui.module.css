@@ -736,33 +736,185 @@
 }
 
 /* AI analysis panel */
-.aiLedger { display: grid; gap: 8px; margin: 14px 0; }
-.aiProbRow { display: grid; grid-template-columns: 108px minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 12px; }
-.aiProbRowFinal { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-.aiProbLabel { color: var(--muted); font-size: 12px; font-weight: 550; }
-.aiProbRowFinal .aiProbLabel { color: var(--ink); }
-.aiProbTrack { display: flex; width: 100%; height: 8px; overflow: hidden; border-radius: 999px; background: var(--surface-2); }
-.aiProbSegment { display: block; min-width: 0; height: 100%; background: #858f9e; }
-.aiProbSegment + .aiProbSegment { border-left: 1px solid var(--bg); }
-.aiProbSegmentPick { background: var(--accent); }
-.aiProbRowFinal .aiProbSegmentPick { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent); }
-.aiProbValues { display: flex; gap: 12px; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.aiProbValues strong { color: var(--ink); font-weight: 650; }
-.aiProbValuePick { color: var(--accent); }
-.aiProbValuePick strong { color: var(--accent); }
-.aiLedgerNote { margin-top: 2px; color: var(--muted); font-size: 12px; }
-.aiNoPickTitle { margin: 0 0 4px; font-size: 14px; font-weight: 650; color: var(--ink); }
-.aiEvidence { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.aiEvidenceSummary { margin: 0 0 10px; color: var(--ink); font-size: 14px; line-height: 1.55; }
-.aiFactorColumns { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.aiFactorsTitle { display: flex; align-items: baseline; gap: 6px; margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 650; }
-.aiFactorsTitle span { font-weight: 750; }
-.aiFactors ul { display: grid; gap: 3px; margin: 0; padding: 0 0 0 16px; color: var(--ink); font-size: 13px; line-height: 1.5; }
-.aiDrawNote { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.5; }
-.aiDataQualityNote { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
-.aiMissingList { display: grid; gap: 2px; margin: 0; padding: 0 0 0 16px; color: var(--ink); font-size: 13px; }
-.aiMeta { margin: 14px 0 4px; color: var(--muted); font-size: 11px; }
-.aiDisclaimer { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+/* ── AI analysis ─────────────────────────────────────────────────────────── */
+.aiHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.aiVerdict {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .01em;
+}
+.aiVerdict[data-tone="review"] { color: var(--miss); border-color: color-mix(in srgb, var(--miss) 35%, var(--line)); }
+.aiVerdict[data-tone="propose_adjustment"] { color: var(--hit); border-color: color-mix(in srgb, var(--hit) 35%, var(--line)); }
+.aiVerdictLine { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+
+/* Market board: rows = forecast versions, columns = Home / Draw / Away. */
+.aiBoard {
+  display: grid;
+  gap: 2px;
+  margin: 16px 0 4px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.aiBoardHead, .aiBoardRow {
+  display: grid;
+  grid-template-columns: 72px repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+.aiBoardHead { padding-bottom: 2px; }
+.aiOutcome {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.aiBoardRow { padding: 7px 0; }
+.aiBoardRow + .aiBoardRow { border-top: 1px solid var(--line); }
+.aiBoardRowFinal { padding-bottom: 2px; }
+.aiBoardLabel {
+  align-self: center;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.aiBoardRowFinal .aiBoardLabel { color: var(--ink); font-weight: 700; }
+.aiCell { position: relative; display: grid; gap: 4px; justify-items: start; }
+.aiPct {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em;
+}
+.aiBoardRow:not(.aiBoardRowFinal) .aiPct { font-size: 14px; font-weight: 550; color: var(--muted); }
+.aiMeter {
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-2);
+}
+.aiMeterFill { display: block; height: 100%; border-radius: 2px; background: #858f9e; }
+.aiBoardRowFinal .aiMeterFill { background: color-mix(in srgb, var(--ink) 55%, var(--surface-2)); }
+.aiMeterFillPick { background: var(--accent); }
+.aiPickTag {
+  position: absolute;
+  top: -1px;
+  right: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* No-forecast state */
+.aiNoPick {
+  margin: 16px 0 4px;
+  padding: 14px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: transparent;
+}
+.aiNoPickTitle { margin: 0 0 4px; color: var(--ink); font-size: 14px; font-weight: 700; }
+.aiNoPickBody { margin: 0 0 10px; max-width: 68ch; color: var(--muted); font-size: 13px; line-height: 1.55; }
+
+/* Missing-evidence chips */
+.aiChips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.aiChip {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+/* Review block */
+.aiReview { margin-top: 20px; }
+.aiReviewTitle { margin: 0 0 8px; color: var(--ink); font-size: 13px; font-weight: 700; }
+.aiSummary {
+  max-width: 74ch;
+  margin: 0 0 12px;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.aiFactorColumns { display: grid; gap: 8px 28px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.aiFactorBlock { padding-top: 8px; }
+.aiFactorHead {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.aiFactorMark {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 750;
+}
+.aiFactorList {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.aiFactorList li { padding-left: 15px; text-indent: -15px; }
+.aiDraw {
+  max-width: 74ch;
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.aiDrawLabel {
+  margin-right: 8px;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Data quality */
+.aiQuality { margin-top: 20px; }
+.aiQualityOk { margin: 0; color: var(--muted); font-size: 13px; }
+
+.aiMeta { margin: 16px 0 4px; color: var(--muted); font-size: 11.5px; }
+.aiDisclaimer { max-width: 74ch; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+/* Empty state */
+.aiEmpty {
+  margin-top: 14px;
+  padding: 20px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.aiEmptyLead { margin: 0 0 4px; color: var(--ink); font-size: 14px; font-weight: 650; }
+.aiEmpty .muted { margin: 0 0 4px; font-size: 13px; line-height: 1.55; max-width: 62ch; }
 .aiRequest { display: grid; gap: 8px; margin-top: 12px; }
 .aiRequestButton {
   justify-self: start;
@@ -780,6 +932,9 @@
 .aiRequestError { margin: 0; color: var(--miss); font-size: 12px; }
 .aiRequestNote { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; max-width: 62ch; }
 @media (max-width: 640px) {
-  .aiProbRow { grid-template-columns: 1fr; gap: 4px; }
+  .aiBoardHead, .aiBoardRow { grid-template-columns: 56px repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .aiPct { font-size: 15px; }
+  .aiBoardRow:not(.aiBoardRowFinal) .aiPct { font-size: 12.5px; }
+  .aiPickTag { position: static; justify-self: start; }
   .aiFactorColumns { grid-template-columns: 1fr; }
 }
