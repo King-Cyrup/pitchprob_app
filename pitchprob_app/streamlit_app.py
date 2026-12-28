@@ -922,7 +922,14 @@ def _render_matches() -> None:
 
 def _weekly_match_markup(pick: dict) -> str:
     kickoff = datetime.fromisoformat(pick["kickoff_utc"].replace("Z", "+00:00"))
-    h2h = pick["h2h"]
+    # Head-to-head stats are enrichment added by weekly_slate; render without
+    # them rather than crashing the page if a pick arrives without the key.
+    h2h = pick.get("h2h") or {
+        "meetings": 0,
+        "home_wins": 0,
+        "draws": 0,
+        "away_wins": 0,
+    }
     if h2h["meetings"]:
         h2h_stats = (
             '<div class="pp-weekly-h2h-stats">'
