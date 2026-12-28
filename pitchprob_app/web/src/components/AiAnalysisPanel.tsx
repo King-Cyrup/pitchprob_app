@@ -32,6 +32,28 @@ function pct(value: number) {
 
 const OUTCOMES: Outcome[] = ["H", "D", "A"];
 
+type EvidenceRow = { label: string; reason: string | null };
+
+/**
+ * Missing-evidence strings arrive as "bookmaker odds - unavailable; no market
+ * cross-check of model probabilities possible." Split each into a module label
+ * (left column) and its reason (right column) for the checklist table.
+ */
+function evidenceRows(raw: string[]): EvidenceRow[] {
+  return raw.filter(Boolean).map((item) => {
+    const match = item.match(
+      /^(.+?)\s*[-–—]\s*(?:unavailable|unverified|uncertain)\b[;,.:]?\s*(.*)$/i,
+    );
+    if (!match) return { label: item, reason: null };
+    const label = match[1].trim();
+    const reason = match[2].trim().replace(/[.]$/, "");
+    return {
+      label: label.charAt(0).toUpperCase() + label.slice(1),
+      reason: reason || null,
+    };
+  });
+}
+
 /** The 1X2 market board: one row per forecast version, one column per outcome. */
 function MarketBoard({
   decision,
@@ -87,17 +109,34 @@ function MarketBoard({
   );
 }
 
+/** Missing-evidence checklist: module label left, reason right, hairline rows. */
+function EvidenceChecklist({ rows }: { rows: EvidenceRow[] }) {
+  if (!rows.length) return null;
+  return (
+    <div className={styles.aiEvidenceList}>
+      {rows.map((row, index) => (
+        <div key={index} className={styles.aiEvidenceRow}>
+          <span className={styles.aiEvidenceLabel}>{row.label}</span>
+          <span className={styles.aiEvidenceReason}>
+            {row.reason ?? "Not verified at the forecast cutoff."}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function FactorList({ heading, factors, tone }: { heading: string; factors: string[]; tone: "for" | "against" }) {
   if (!factors.length) return null;
   return (
     <div className={styles.aiFactorBlock}>
-      <h4 className={styles.aiFactorHead}>
-        <span className={styles.aiFactorMark} aria-hidden="true">{tone === "for" ? "+" : "–"}</span>
-        {heading}
-      </h4>
+      <h4 className={styles.aiFactorHead}>{heading}</h4>
       <ul className={styles.aiFactorList}>
         {factors.map((factor, index) => (
-          <li key={index}>{factor}</li>
+          <li key={index} className={styles.aiFactorItem}>
+            <span className={styles.aiFactorMark} aria-hidden="true">{tone === "for" ? "+" : "–"}</span>
+            <span className={styles.aiFactorText}>{factor}</span>
+          </li>
         ))}
       </ul>
     </div>
@@ -107,7 +146,7 @@ function FactorList({ heading, factors, tone }: { heading: string; factors: stri
 export default function AiAnalysisPanel({ match }: { match: MatchDetails }) {
   const analysis: AiAnalysis | null = match.ai_analysis;
   const decision: AiDecision | null = match.decision;
-  const missing = analysis?.missing_or_uncertain?.filter(Boolean) ?? [];
+  const missing = evidenceRows(analysis?.missing_or_uncertain ?? []);
 
   if (!analysis) {
     return (
@@ -115,11 +154,11 @@ export default function AiAnalysisPanel({ match }: { match: MatchDetails }) {
         <div className={styles.aiHead}>
           <h2 className={styles.sectionTitle} id="ai-heading">AI analysis</h2>
         </div>
-        <div className={styles.aiEmpty}>
+        <div className={styles.aiPanel}>
           <p className={styles.aiEmptyLead}>
             No AI analysis has been run for this match yet.
           </p>
-          <p className={styles.muted}>
+          <p className={styles.aiPanelBody}>
             The AI reviews the model&apos;s forecast against verified pre-kickoff evidence —
             recent form, head-to-head history, bookmaker odds, injuries and lineups where a
             provider has them.
@@ -152,26 +191,23 @@ export default function AiAnalysisPanel({ match }: { match: MatchDetails }) {
       <p className={styles.aiVerdictLine}>{verdict.sentence}</p>
 
       {decision?.no_pick ? (
-        <div className={styles.aiNoPick}>
-          <p className={styles.aiNoPickTitle}>No forecast published</p>
-          <p className={styles.aiNoPickBody}>
+        <div className={styles.aiPanel}>
+          <h3 className={styles.aiPanelTitle}>No forecast published</h3>
+          <p className={styles.aiPanelBody}>
             The evidence available before kickoff did not meet the decision engine&apos;s
             requirements, so this match is not put forward as a prediction.
           </p>
-          {missing.length > 0 && (
-            <div className={styles.aiChips}>
-              {missing.map((item, index) => (
-                <span key={index} className={styles.aiChip}>{item}</span>
-              ))}
-            </div>
-          )}
+          <EvidenceChecklist rows={missing} />
         </div>
       ) : (
-        <MarketBoard decision={decision} adjustmentApplied={adjustmentApplied} />
+        <div className={styles.aiPanel}>
+          <h3 className={styles.aiPanelTitle}>Forecast</h3>
+          <MarketBoard decision={decision} adjustmentApplied={adjustmentApplied} />
+        </div>
       )}
 
-      <div className={styles.aiReview}>
-        <h3 className={styles.aiReviewTitle}>What the review found</h3>
+      <div className={styles.aiPanel}>
+        <h3 className={styles.aiPanelTitle}>What the review found</h3>
         <p className={styles.aiSummary}>{analysis.evidence_summary || "No summary was returned."}</p>
         <div className={styles.aiFactorColumns}>
           <FactorList heading="Supports the model" factors={analysis.supporting_factors ?? []} tone="for" />
@@ -180,20 +216,16 @@ export default function AiAnalysisPanel({ match }: { match: MatchDetails }) {
         {analysis.draw_observations && (
           <p className={styles.aiDraw}>
             <span className={styles.aiDrawLabel}>Draw</span>
-            {analysis.draw_observations}
+            <span>{analysis.draw_observations}</span>
           </p>
         )}
       </div>
 
       {!(decision?.no_pick && missing.length > 0) && (
-        <div className={styles.aiQuality}>
-          <h3 className={styles.aiReviewTitle}>Data quality</h3>
+        <div className={styles.aiPanel}>
+          <h3 className={styles.aiPanelTitle}>Data quality</h3>
           {missing.length > 0 ? (
-            <div className={styles.aiChips}>
-              {missing.map((item, index) => (
-                <span key={index} className={styles.aiChip}>{item}</span>
-              ))}
-            </div>
+            <EvidenceChecklist rows={missing} />
           ) : (
             <p className={styles.aiQualityOk}>All key evidence was available at the forecast cutoff.</p>
           )}

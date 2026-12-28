@@ -735,7 +735,6 @@
   .scoreGrid td { height: 22px; }
 }
 
-/* AI analysis panel */
 /* ── AI analysis ─────────────────────────────────────────────────────────── */
 .aiHead {
   display: flex;
@@ -758,31 +757,48 @@
 .aiVerdict[data-tone="propose_adjustment"] { color: var(--hit); border-color: color-mix(in srgb, var(--hit) 35%, var(--line)); }
 .aiVerdictLine { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 
-/* Market board: rows = forecast versions, columns = Home / Draw / Away. */
-.aiBoard {
-  display: grid;
-  gap: 2px;
-  margin: 16px 0 4px;
-  padding: 14px 16px 12px;
+/* One quiet card per block, matching the formPanel idiom. */
+.aiPanel {
+  margin-top: 14px;
+  padding: 15px 18px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
 }
+.aiPanelTitle { margin: 0 0 6px; color: var(--ink); font-size: 13px; font-weight: 700; }
+.aiPanelBody {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* Evidence checklist: module label left, reason right, hairline rows. */
+.aiEvidenceList { margin-top: 10px; border-top: 1px solid var(--line); }
+.aiEvidenceRow {
+  display: grid;
+  grid-template-columns: minmax(130px, 185px) minmax(0, 1fr);
+  gap: 2px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.aiEvidenceRow:last-child { border-bottom: 0; padding-bottom: 2px; }
+.aiEvidenceLabel { color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 1.45; }
+.aiEvidenceReason { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+/* Market board: rows = forecast versions, columns = Home / Draw / Away. */
+.aiBoard { display: grid; gap: 2px; margin-top: 8px; }
 .aiBoardHead, .aiBoardRow {
   display: grid;
-  grid-template-columns: 72px repeat(3, minmax(0, 1fr));
+  grid-template-columns: 64px repeat(3, minmax(0, 1fr));
   gap: 14px;
   align-items: end;
 }
-.aiBoardHead { padding-bottom: 2px; }
-.aiOutcome {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-.aiBoardRow { padding: 7px 0; }
-.aiBoardRow + .aiBoardRow { border-top: 1px solid var(--line); }
-.aiBoardRowFinal { padding-bottom: 2px; }
+.aiBoardHead { border-bottom: 1px solid var(--line); }
+.aiOutcome { padding-bottom: 6px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.aiBoardRow { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.aiBoardRow:last-child { border-bottom: 0; padding-bottom: 2px; }
 .aiBoardLabel {
   align-self: center;
   color: var(--muted);
@@ -821,101 +837,48 @@
   font-weight: 700;
 }
 
-/* No-forecast state */
-.aiNoPick {
-  margin: 16px 0 4px;
-  padding: 14px 16px;
-  border: 1px dashed var(--line);
-  border-radius: 12px;
-  background: transparent;
-}
-.aiNoPickTitle { margin: 0 0 4px; color: var(--ink); font-size: 14px; font-weight: 700; }
-.aiNoPickBody { margin: 0 0 10px; max-width: 68ch; color: var(--muted); font-size: 13px; line-height: 1.55; }
-
-/* Missing-evidence chips */
-.aiChips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-.aiChip {
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.45;
-}
-
-/* Review block */
-.aiReview { margin-top: 20px; }
-.aiReviewTitle { margin: 0 0 8px; color: var(--ink); font-size: 13px; font-weight: 700; }
+/* Review evidence */
 .aiSummary {
-  max-width: 74ch;
-  margin: 0 0 12px;
+  max-width: 72ch;
+  margin: 2px 0 14px;
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.6;
 }
-.aiFactorColumns { display: grid; gap: 8px 28px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.aiFactorBlock { padding-top: 8px; }
-.aiFactorHead {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  margin: 0 0 6px;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 700;
-}
-.aiFactorMark {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 750;
-}
-.aiFactorList {
+.aiFactorColumns { display: grid; gap: 14px 32px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.aiFactorBlock { min-width: 0; }
+.aiFactorHead { margin: 0 0 8px; color: var(--muted); font-size: 11.5px; font-weight: 650; }
+.aiFactorList { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.aiFactorItem {
   display: grid;
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 9px;
   color: var(--ink);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 12.5px;
+  line-height: 1.5;
 }
-.aiFactorList li { padding-left: 15px; text-indent: -15px; }
+.aiFactorMark { color: var(--muted); font-weight: 750; }
 .aiDraw {
-  max-width: 74ch;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
   margin: 14px 0 0;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 12.5px;
+  line-height: 1.5;
 }
-.aiDrawLabel {
-  margin-right: 8px;
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 700;
-}
+.aiDrawLabel { color: var(--ink); font-size: 11.5px; font-weight: 700; line-height: 1.5; }
 
-/* Data quality */
-.aiQuality { margin-top: 20px; }
-.aiQualityOk { margin: 0; color: var(--muted); font-size: 13px; }
+.aiQualityOk { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
 
 .aiMeta { margin: 16px 0 4px; color: var(--muted); font-size: 11.5px; }
 .aiDisclaimer { max-width: 74ch; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 
 /* Empty state */
-.aiEmpty {
-  margin-top: 14px;
-  padding: 20px 18px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-}
-.aiEmptyLead { margin: 0 0 4px; color: var(--ink); font-size: 14px; font-weight: 650; }
-.aiEmpty .muted { margin: 0 0 4px; font-size: 13px; line-height: 1.55; max-width: 62ch; }
-.aiRequest { display: grid; gap: 8px; margin-top: 12px; }
+.aiEmptyLead { margin: 0 0 6px; color: var(--ink); font-size: 14px; font-weight: 650; }
+.aiRequest { display: grid; gap: 8px; margin-top: 14px; }
 .aiRequestButton {
   justify-self: start;
   min-height: 44px;
@@ -932,7 +895,9 @@
 .aiRequestError { margin: 0; color: var(--miss); font-size: 12px; }
 .aiRequestNote { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; max-width: 62ch; }
 @media (max-width: 640px) {
-  .aiBoardHead, .aiBoardRow { grid-template-columns: 56px repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .aiPanel { padding: 13px 14px; }
+  .aiEvidenceRow { grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 7px 0; }
+  .aiBoardHead, .aiBoardRow { grid-template-columns: 52px repeat(3, minmax(0, 1fr)); gap: 9px; }
   .aiPct { font-size: 15px; }
   .aiBoardRow:not(.aiBoardRowFinal) .aiPct { font-size: 12.5px; }
   .aiPickTag { position: static; justify-self: start; }
