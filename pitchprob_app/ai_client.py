@@ -52,10 +52,19 @@ ANALYSIS_JSON_SCHEMA = {
             "challenging_factors": {"type": "array", "items": {"type": "string"}},
             "draw_observations": {"type": "string"},
             "missing_or_uncertain": {"type": "array", "items": {"type": "string"}},
-            "suggested_adjustment": {"type": ["object", "null"]},
+            "suggested_adjustment": {
+                "type": ["object", "null"],
+                "properties": {
+                    "H": {"type": "number"},
+                    "D": {"type": "number"},
+                    "A": {"type": "number"},
+                },
+                "required": ["H", "D", "A"],
+                "additionalProperties": False,
+            },
             "adjustment_explanation": {"type": "string"},
             "analysis_confidence": {"type": "string"},
-            "source_references": {"type": "array"},
+            "source_references": {"type": "array", "items": {"type": "string"}},
             "recommendation": {
                 "type": "string",
                 "enum": ["retain", "review", "propose_adjustment"],
@@ -286,8 +295,17 @@ class OpenRouterClient:
                 success=False,
                 error_code=f"HTTP_{response.status_code}",
             )
+            detail = ""
+            try:
+                body = response.json()
+                detail = str(
+                    (body.get("error") or {}).get("message") or body.get("message") or ""
+                )[:300]
+            except ValueError:
+                pass
             raise AIRequestError(
                 f"AI request failed with HTTP {response.status_code}."
+                + (f" {detail}" if detail else "")
             )
 
         try:
