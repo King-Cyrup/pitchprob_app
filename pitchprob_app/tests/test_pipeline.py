@@ -456,12 +456,35 @@ def test_espn_builds_evidence_item_and_normalizes(env):
         "away_team": "Chelsea",
         "starting_at": "2027-01-02T15:00:00+00:00",
         "starting_at_timestamp": 1799046000,
+        "form": {"home": "WWDWL", "away": "LDWWL"},
         "participants": [
             {"id": "1", "name": "Arsenal", "short_name": "Arsenal"},
             {"id": "2", "name": "Chelsea", "short_name": "Chelsea"},
         ],
     }
     summary = {
+        "odds": [
+            {
+                "provider": {"name": "DraftKings"},
+                "details": "ARS -525",
+                "overUnder": 3.5,
+                "homeTeamOdds": {"moneyLine": -525},
+                "drawOdds": {"moneyLine": 600},
+                "awayTeamOdds": {"moneyLine": 1100},
+            }
+        ],
+        "lastFiveGames": [
+            {"team": {"id": "1", "displayName": "Arsenal"},
+             "events": [
+                 {"gameResult": "W", "score": "2-0", "atVs": None,
+                  "opponent": {"displayName": "Tottenham Hotspur"},
+                  "gameDate": "2026-12-06T16:30Z"},
+             ]},
+        ],
+        "seasonseries": [
+            {"type": "head-to-head", "summary": "ARS leads series 4-1",
+             "shortSummary": "Last 5 Matchups"},
+        ],
         "rosters": [
             {"homeAway": "home", "team": {"id": "1", "displayName": "Arsenal"},
              "roster": [
@@ -482,7 +505,22 @@ def test_espn_builds_evidence_item_and_normalizes(env):
         ]
     }
 
-    enriched = espn.build_evidence_item(item, summary, injuries_payload)
+    enriched = espn.build_evidence_item(
+        item,
+        summary,
+        injuries_payload,
+        team_records={
+            "1": {"gamesPlayed": 17.0, "points": 38.0, "homeGamesPlayed": 8.0,
+                  "homeWins": 7.0, "homeTies": 0.0, "homeLosses": 1.0,
+                  "awayGamesPlayed": 9.0, "awayWins": 4.0},
+            "2": {"gamesPlayed": 17.0, "points": 26.0, "homeGamesPlayed": 9.0,
+                  "homeWins": 3.0, "awayGamesPlayed": 8.0},
+        },
+        standings_rows={
+            "arsenal": {"rank": 1.0, "points": 38.0, "ppg": 2.24, "gamesPlayed": 17.0},
+            "chelsea": {"rank": 4.0, "points": 26.0, "ppg": 1.53, "gamesPlayed": 17.0},
+        },
+    )
     # Only the two participating teams' evidence is included.
     assert [p["player_name"] for p in enriched["lineups"]] == ["Player One", "Player Three"]
     assert [u["player_name"] for u in enriched["sidelined"]] == ["Player Two"]
@@ -490,16 +528,36 @@ def test_espn_builds_evidence_item_and_normalizes(env):
     assert enriched["lineups"][0]["type"] == "starter"
     assert enriched["lineups"][1]["type"] == "substitute"
 
+    # Market odds: implied probabilities with the bookmaker's overround removed.
+    # home -525 -> 525/625, draw +600 -> 100/700, away +1100 -> 100/1200.
+    assert enriched["odds"]["provider"] == "DraftKings"
+    assert enriched["odds"]["implied_probabilities"]["H"] == pytest.approx(0.7878, abs=1e-3)
+    assert enriched["odds"]["implied_probabilities"]["D"] == pytest.approx(0.1339, abs=1e-3)
+    assert enriched["odds"]["implied_probabilities"]["A"] == pytest.approx(0.0782, abs=1e-3)
+    assert enriched["team_form"] == {"home": "WWDWL", "away": "LDWWL"}
+    assert enriched["last_five"]["home"][0]["result"] == "W"
+    assert enriched["last_five"]["home"][0]["venue"] == "home"
+    assert enriched["h2h_series"]["summary"] == "ARS leads series 4-1"
+    assert enriched["records"]["home"]["homeWins"] == 7.0
+    assert enriched["standings"]["home"]["rank"] == 1.0
+
     normalized = espn.normalize_fixture({"data": enriched})
     assert normalized["provider"] == "espn"
     assert normalized["fixture_id"] == "401879185"
     assert normalized["participants"][0]["name"] == "Arsenal"
     assert normalized["unavailable"][0]["player_name"] == "Player Two"
     assert normalized["lineups"][0]["player_name"] == "Player One"
+    assert normalized["odds"]["implied_probabilities"]["H"] == pytest.approx(0.7878, abs=1e-3)
+    assert normalized["team_form"] == enriched["team_form"]
+    assert normalized["records"]["home"]["points"] == 38.0
+    assert normalized["standings"]["away"]["rank"] == 4.0
     assert normalized["data_quality"] == {
         "sidelined_available": True,
         "lineups_available": True,
         "participants_available": True,
+        "odds_available": True,
+        "records_available": True,
+        "standings_available": True,
     }
     assert normalized["source_fetched_at"]
 
@@ -1594,6 +1652,14 @@ def test_scheduler_lineup_refresh_espn_end_to_end(env, monkeypatch):
                                "status": "Out"}]},
             ]}
 
+        def get_team_record(self, league_code, team_id):
+            return {"gamesPlayed": 17.0, "points": 38.0,
+                    "homeGamesPlayed": 8.0, "homeWins": 7.0}
+
+        def get_league_standings(self, league_code):
+            return {"arsenal": {"rank": 1.0, "points": 38.0, "ppg": 2.24},
+                    "chelsea": {"rank": 4.0, "points": 26.0, "ppg": 1.53}}
+
     monkeypatch.setattr(espn, "ESPNClient", FakeESPNClient)
     monkeypatch.setattr(scheduler, "_utcnow", lambda: now)
 
@@ -1637,6 +1703,18 @@ def test_build_match_context_reads_espn_provider_cache(env, monkeypatch):
             {"participant_id": "2", "player_id": "20", "player_name": "Player Two",
              "status": "Out", "category": None, "start_date": None, "end_date": None},
         ],
+        "team_form": {"home": "WWDWL", "away": "LDWWL"},
+        "last_five": {"home": [{"result": "W", "score": "2-0", "venue": "home",
+                                "opponent": "Tottenham Hotspur", "date": "2026-12-06T16:30Z"}]},
+        "h2h_series": {"summary": "ARS leads series 4-1", "last_n": "Last 5 Matchups"},
+        "odds": {"provider": "DraftKings", "over_under": 3.5,
+                 "moneyline": {"home": -525, "draw": 600, "away": 1100},
+                 "implied_probabilities": {"H": 0.7878, "D": 0.1339, "A": 0.0782}},
+        "records": {"home": {"gamesPlayed": 17.0, "points": 38.0,
+                             "homeGamesPlayed": 8.0, "homeWins": 7.0},
+                    "away": {"gamesPlayed": 17.0, "points": 26.0}},
+        "standings": {"home": {"rank": 1.0, "points": 38.0, "ppg": 2.24},
+                      "away": {"rank": 4.0, "points": 26.0, "ppg": 1.53}},
         "lineups_available": True,
         "injuries_available": True,
     }
@@ -1648,6 +1726,13 @@ def test_build_match_context_reads_espn_provider_cache(env, monkeypatch):
     assert context["modules"]["injury"]["unavailable_players"][0]["player_name"] == "Player Two"
     assert context["modules"]["lineup"]["status"] == "available"
     assert "ESPN" in context["modules"]["lineup"]["source"]
+    # Signals beyond the local model are surfaced as advisory modules.
+    assert context["modules"]["home_advantage"]["status"] == "available"
+    assert context["modules"]["home_advantage"]["splits"]["home"]["homeWins"] == 7.0
+    assert context["modules"]["standings"]["status"] == "available"
+    assert context["modules"]["standings"]["table_rows"]["home"]["rank"] == 1.0
+    assert context["modules"]["market"]["status"] == "available"
+    assert "decision engine never weights them directly" in context["modules"]["market"]["note"]
 
 
 def _insert_ai_graded(

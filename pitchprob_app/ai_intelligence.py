@@ -135,6 +135,86 @@ def match_intelligence(
     else:
         missing_or_uncertain.append("confirmed lineups")
 
+    # ── Signals beyond the local Dixon-Coles model ────────────────────────────
+    # Bookmaker odds with implied probabilities: market consensus the model
+    # cannot see. Advisory only — the decision engine never weights them.
+    market_module: dict[str, Any] = {
+        "status": "unavailable",
+        "source": None,
+        "as_of": None,
+        "reason": "No bookmaker odds available from the evidence provider.",
+    }
+    odds = (evidence_data or {}).get("odds") or {}
+    if odds:
+        market_module = {
+            "status": "available",
+            "source": f"{provider_label} bookmaker odds",
+            "odds": odds,
+            "note": "Market-implied probabilities are advisory evidence; the "
+                    "decision engine never weights them directly.",
+            "as_of": evidence_data.get("source_fetched_at") or forecast_cutoff,
+        }
+    else:
+        missing_or_uncertain.append("bookmaker odds")
+
+    # Verified home/away splits ("teams mostly win at home" evidence).
+    home_advantage_module: dict[str, Any] = {
+        "status": "unavailable",
+        "source": None,
+        "as_of": None,
+        "reason": "No verified home/away splits from the evidence provider.",
+    }
+    records = (evidence_data or {}).get("records") or {}
+    if records:
+        home_advantage_module = {
+            "status": "available",
+            "source": f"{provider_label} home/away record splits",
+            "splits": records,
+            "as_of": evidence_data.get("source_fetched_at") or forecast_cutoff,
+        }
+    else:
+        missing_or_uncertain.append("verified home/away splits")
+
+    # League standings context (rank, points, points-per-game).
+    standings_module: dict[str, Any] = {
+        "status": "unavailable",
+        "source": None,
+        "as_of": None,
+        "reason": "No verified league standings from the evidence provider.",
+    }
+    standings = (evidence_data or {}).get("standings") or {}
+    if standings:
+        standings_module = {
+            "status": "available",
+            "source": f"{provider_label} league standings",
+            "table_rows": standings,
+            "as_of": evidence_data.get("source_fetched_at") or forecast_cutoff,
+        }
+    else:
+        missing_or_uncertain.append("league standings")
+
+    # Provider recent-form corroboration + head-to-head series summary.
+    external_form_module: dict[str, Any] = {
+        "status": "unavailable",
+        "source": None,
+        "as_of": None,
+        "reason": "No provider recent-form corroboration available.",
+    }
+    team_form = (evidence_data or {}).get("team_form") or {}
+    last_five = (evidence_data or {}).get("last_five") or {}
+    h2h_series = (evidence_data or {}).get("h2h_series") or {}
+    if team_form or last_five:
+        external_form_module = {
+            "status": "available",
+            "source": f"{provider_label} recent form",
+            "form_strings": team_form or None,
+            "last_five_results": last_five or None,
+            "h2h_series": h2h_series or None,
+            "as_of": evidence_data.get("source_fetched_at") or forecast_cutoff,
+        }
+    else:
+        missing_or_uncertain.append("provider recent-form corroboration")
+
     return {
         "match_id": str(match_id),
         "competition": competition,
@@ -183,6 +263,10 @@ def match_intelligence(
             },
             "injury": injury_module,
             "lineup": lineup_module,
+            "market": market_module,
+            "home_advantage": home_advantage_module,
+            "standings": standings_module,
+            "external_form": external_form_module,
             "tactical": {
                 "status": "unavailable",
                 "source": None,

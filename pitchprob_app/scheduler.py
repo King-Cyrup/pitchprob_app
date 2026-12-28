@@ -292,11 +292,32 @@ def run_lineup_refresh() -> tuple[bool, str]:
         espn.cache_fixture_for_match if provider == "espn" else sportmonks.cache_fixture_for_match
     )
     cached = 0
+    standings_by_league: dict[str, dict[str, dict[str, Any]]] = {}
     for fd_match_id, item in matches:
         if provider == "espn" and item.get("id"):
-            summary = client.get_event_summary(str(item.get("league")), str(item["id"]))
-            injuries = client.get_league_injuries(str(item.get("league")))
-            item = espn.build_evidence_item(item, summary, injuries)
+            league_code = str(item.get("league"))
+            try:
+                summary = client.get_event_summary(league_code, str(item["id"]))
+            except espn.ESPNRequestError:
+                summary = {}  # lineups unavailable for this pass; still cache the rest
+            try:
+                injuries = client.get_league_injuries(league_code)
+            except espn.ESPNRequestError:
+                injuries = {"injuries": []}
+            team_records: dict[str, dict[str, Any]] = {}
+            for participant in item.get("participants") or []:
+                team_id = str(participant.get("id") or "")
+                if team_id:
+                    team_records[team_id] = client.get_team_record(league_code, team_id)
+            if league_code not in standings_by_league:
+                standings_by_league[league_code] = client.get_league_standings(league_code)
+            item = espn.build_evidence_item(
+                item,
+                summary,
+                injuries,
+                team_records=team_records,
+                standings_rows=standings_by_league[league_code],
+            )
         if cache_fixture(item, fd_match_id, expires_at):
             cached += 1
     label = "ESPN" if provider == "espn" else "SportMonks"

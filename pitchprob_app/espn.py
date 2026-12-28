@@ -65,9 +65,16 @@ class ESPNClient:
         """ESPN's site API is keyless; nothing to configure."""
 
     def _get_json(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        # Paths like "/apis/v2/..." live on a different API mount than the site
+        # base URL (".../apis/site/v2") — treat them as host-absolute.
+        if path.startswith("/apis/"):
+            origin = self.base_url.split("/apis")[0]
+            url = f"{origin}{path}"
+        else:
+            url = f"{self.base_url}{path}"
         try:
             response = self.session.get(
-                f"{self.base_url}{path}",
+                url,
                 params=params,
                 timeout=self.timeout_seconds,
             )
@@ -249,6 +256,178 @@ class ESPNClient:
             )
         return {"injuries": injuries if isinstance(injuries, list) else []}
 
+    # ── Home/away splits + standings ──────────────────────────────────────────
+    RECORD_STAT_KEYS = (
+        "gamesPlayed", "points", "wins", "ties", "losses",
+        "pointsFor", "pointsAgainst",
+        "homeGamesPlayed", "homeWins", "homeTies", "homeLosses",
+        "homePointsFor", "homePointsAgainst",
+        "awayGamesPlayed", "awayWins", "awayTies", "awayLosses",
+        "awayPointsFor", "awayPointsAgainst",
+    )
+
+    def get_team_record(self, league_code: str, team_id: str) -> dict[str, float]:
+        """One team's overall + home/away splits (team detail endpoint, cached 24h)."""
+        slug = _slug_for(league_code)
+        if not slug or not team_id:
+            return {}
+        cache_key = json.dumps(
+            {"kind": "team_record", "slug": slug, "team_id": str(team_id)}, sort_keys=True
+        )
+        cached = self._cache_get_json(cache_key)
+        if cached is not None:
+            return cached
+
+        try:
+            payload = self._get_json(f"/sports/soccer/{slug}/teams/{team_id}")
+        except ESPNRequestError:
+            return {}  # best-effort signal: a missing team record is not fatal
+        team = payload.get("team") if isinstance(payload, dict) else None
+        record = (team or {}).get("record") or {}
+        stats: dict[str, float] = {}
+        for item in record.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            for stat in item.get("stats") or []:
+                if not isinstance(stat, dict):
+                    continue
+                name = stat.get("name")
+                if name in self.RECORD_STAT_KEYS:
+                    try:
+                        stats.setdefault(str(name), float(stat.get("value")))
+                    except (TypeError, ValueError):
+                        continue
+
+        expires_at = _utc_now() + timedelta(hours=24)
+        self._cache_put_json(cache_key, stats, expires_at)
+        return stats
+
+    def get_league_standings(self, league_code: str) -> dict[str, dict[str, Any]]:
+        """League table rows keyed by normalized team name (cached 12h)."""
+        slug = _slug_for(league_code)
+        if not slug:
+            return {}
+        cache_key = json.dumps(
+            {"kind": "standings", "slug": slug, "season": _utc_now().year}, sort_keys=True
+        )
+        cached = self._cache_get_json(cache_key)
+        if cached is not None:
+            return cached
+
+        try:
+            payload = self._get_json(
+                f"/apis/v2/sports/soccer/{slug}/standings", {"season": str(_utc_now().year)}
+            )
+        except ESPNRequestError:
+            # Best-effort signal: a missing standings table (e.g. off-season)
+            # must not fail the whole refresh.
+            return {}
+        rows: dict[str, dict[str, Any]] = {}
+        children = payload.get("children") or []
+        for child in children:
+            if not isinstance(child, dict):
+                continue
+            entries = ((child.get("standings") or {}).get("entries")) or []
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                team = entry.get("team") or {}
+                name = team.get("displayName") or team.get("name")
+                if not name:
+                    continue
+                row: dict[str, Any] = {}
+                for stat in entry.get("stats") or []:
+                    if not isinstance(stat, dict):
+                        continue
+                    stat_name = stat.get("name")
+                    if stat_name in (
+                        "rank", "points", "ppg", "gamesPlayed",
+                        "wins", "ties", "losses", "pointsFor", "pointsAgainst",
+                    ):
+                        try:
+                            row[str(stat_name)] = float(stat.get("value"))
+                        except (TypeError, ValueError):
+                            continue
+                if row:
+                    # Index by both normalized name and ESPN team id: display
+                    # names ("Toulouse FC", "Angers SCO") often differ from our
+                    # normalized model names ("Toulouse", "Angers").
+                    rows[_resolve_name(name)] = row
+                    if team.get("id"):
+                        rows[str(team.get("id"))] = row
+
+        expires_at = _utc_now() + timedelta(hours=12)
+        self._cache_put_json(cache_key, rows, expires_at)
+        return rows
+
+    def _cache_get_json(self, cache_key: str) -> Any | None:
+        from db import connect
+
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM provider_cache "
+                "WHERE provider = 'espn' AND cache_key = ? AND expires_at > ?",
+                (cache_key, _utc_now().isoformat()),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            return json.loads(row["payload_json"])
+        except (ValueError, TypeError):
+            return None
+
+    def _cache_put_json(self, cache_key: str, payload: Any, expires_at: datetime) -> None:
+        from db import connect
+
+        with connect() as conn:
+            conn.execute(
+                """INSERT INTO provider_cache (provider, cache_key, payload_json, fetched_at, expires_at)
+                   VALUES ('espn', ?, ?, ?, ?)
+                   ON CONFLICT(provider, cache_key) DO UPDATE SET
+                     payload_json = excluded.payload_json,
+                     fetched_at = excluded.fetched_at,
+                     expires_at = excluded.expires_at""",
+                (cache_key, json.dumps(payload), _utc_now().isoformat(), expires_at.isoformat()),
+            )
+
+
+def _implied_probability_from_moneyline(ml: Any) -> float | None:
+    """American moneyline -> raw implied probability (with vig)."""
+    if ml is None:
+        return None
+    try:
+        ml = float(ml)
+    except (TypeError, ValueError):
+        return None
+    if ml < 0:
+        return (-ml) / ((-ml) + 100.0)
+    return 100.0 / (ml + 100.0)
+
+
+def _extract_market_odds(summary: dict[str, Any]) -> dict[str, Any] | None:
+    odds_list = (summary or {}).get("odds") or []
+    entry = odds_list[0] if odds_list and isinstance(odds_list[0], dict) else None
+    if not entry:
+        return None
+    home_ml = ((entry.get("homeTeamOdds") or {}).get("moneyLine"))
+    draw_ml = (entry.get("drawOdds") or {}).get("moneyLine")
+    away_ml = ((entry.get("awayTeamOdds") or {}).get("moneyLine"))
+    market: dict[str, Any] = {
+        "provider": (entry.get("provider") or {}).get("name"),
+        "moneyline": {"home": home_ml, "draw": draw_ml, "away": away_ml},
+        "over_under": entry.get("overUnder"),
+    }
+    implied = {
+        side: _implied_probability_from_moneyline(ml)
+        for side, ml in (("H", home_ml), ("D", draw_ml), ("A", away_ml))
+    }
+    if all(value is not None for value in implied.values()):
+        total = sum(implied.values())  # includes the bookmaker's overround
+        market["implied_probabilities"] = {
+            side: round(value / total, 4) for side, value in implied.items()
+        }
+    return market
+
 
 def _event_to_item(event: Any, league_code: str) -> dict[str, Any] | None:
     """Shape one scoreboard event so resolve_schedule_matches can match it."""
@@ -294,6 +473,9 @@ def _event_to_item(event: Any, league_code: str) -> dict[str, Any] | None:
         ],
         "home_team": home["name"],
         "away_team": away["name"],
+        # ESPN's recent-form string per side (e.g. "WLDWW"); evidence beyond
+        # the local model's own form computation.
+        "form": {"home": home.get("form"), "away": away.get("form")},
     }
 
 
@@ -328,8 +510,12 @@ def build_evidence_item(
     item: dict[str, Any],
     summary: dict[str, Any],
     injuries_payload: dict[str, Any],
+    *,
+    team_records: dict[str, dict[str, float]] | None = None,
+    standings_rows: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Merge summary rosters + league injuries into one per-match evidence item.
+    """Merge summary evidence + league injuries + records/standings into one
+    per-match evidence item.
 
     The result is stored under a key containing our fd_match_id (the shape
     `normalize_fixture` later reads back from `provider_cache`).
@@ -393,6 +579,90 @@ def build_evidence_item(
     enriched["sidelined"] = unavailable
     enriched["lineups_available"] = bool(summary)
     enriched["injuries_available"] = bool((injuries_payload or {}).get("injuries"))
+
+    # ── Signals beyond the local model ────────────────────────────────────────
+    # Bookmaker odds -> implied H/D/A probabilities (overround removed).
+    market = _extract_market_odds(summary)
+    if market:
+        enriched["odds"] = market
+
+    # ESPN's recent-form strings per side (corroborates the local form module).
+    form = item.get("form") or {}
+    if form.get("home") or form.get("away"):
+        enriched["team_form"] = {
+            "home": form.get("home"),
+            "away": form.get("away"),
+        }
+
+    # Last five results per side from the event summary (W/D/L, score, venue).
+    last_five: dict[str, list[dict[str, Any]]] = {}
+    for group in (summary or {}).get("lastFiveGames") or []:
+        if not isinstance(group, dict):
+            continue
+        team = group.get("team") or {}
+        team_key = _resolve_name(team.get("displayName") or team.get("name"))
+        if team_key not in (home_key, away_key):
+            continue
+        side = "home" if team_key == home_key else "away"
+        results = []
+        for event in group.get("events") or []:
+            if not isinstance(event, dict):
+                continue
+            results.append({
+                "result": event.get("gameResult"),
+                "score": event.get("score"),
+                "venue": "away" if event.get("atVs") == "@" else "home",
+                "opponent": (event.get("opponent") or {}).get("displayName"),
+                "date": event.get("gameDate"),
+            })
+        if results:
+            last_five[side] = results
+    if last_five:
+        enriched["last_five"] = last_five
+
+    # Head-to-head series summary from the event summary.
+    for series in (summary or {}).get("seasonseries") or []:
+        if isinstance(series, dict) and series.get("type") == "head-to-head":
+            enriched["h2h_series"] = {
+                "summary": series.get("summary") or series.get("shortSummary"),
+                "last_n": series.get("shortSummary"),
+            }
+            break
+
+    # Home/away splits (the "teams mostly win at home" evidence).
+    if team_records:
+        records = {}
+        participants = item.get("participants") or []
+        for side, participant in (("home", participants[0] if participants else None),
+                                  ("away", participants[1] if len(participants) > 1 else None)):
+            if participant and str(participant.get("id")) in team_records:
+                records[side] = team_records[str(participant.get("id"))]
+        if records:
+            enriched["records"] = records
+
+    # League standings rows for the two teams (rank/points/PPG context).
+    # Prefer the ESPN team-id index (display names differ from model names);
+    # fall back to the normalized-name index.
+    if standings_rows:
+        standings = {}
+        participants = item.get("participants") or []
+        for side, participant, team_name in (
+            ("home", participants[0] if participants else None, item.get("home_team")),
+            ("away", participants[1] if len(participants) > 1 else None, item.get("away_team")),
+        ):
+            row = None
+            if participant and participant.get("id") is not None:
+                row = standings_rows.get(str(participant.get("id")))
+            if row is None and team_name:
+                row = standings_rows.get(_resolve_name(team_name))
+            if row:
+                standings[side] = row
+        if standings:
+            enriched["standings"] = standings
+
+    enriched["odds_available"] = bool(market)
+    enriched["records_available"] = bool(enriched.get("records"))
+    enriched["standings_available"] = bool(enriched.get("standings"))
     return enriched
 
 
@@ -477,10 +747,20 @@ def normalize_fixture(payload: dict[str, Any]) -> dict[str, Any]:
         "participants": participants_out,
         "unavailable": unavailable,
         "lineups": lineup_players,
+        # Signals beyond the local Dixon-Coles model.
+        "odds": data.get("odds"),
+        "team_form": data.get("team_form"),
+        "last_five": data.get("last_five"),
+        "h2h_series": data.get("h2h_series"),
+        "records": data.get("records"),
+        "standings": data.get("standings"),
         "data_quality": {
             "sidelined_available": bool(data.get("injuries_available")),
             "lineups_available": bool(data.get("lineups_available")),
             "participants_available": isinstance(data.get("participants"), list),
+            "odds_available": bool(data.get("odds_available")),
+            "records_available": bool(data.get("records_available")),
+            "standings_available": bool(data.get("standings_available")),
         },
         "source_fetched_at": _utc_now().isoformat(),
     }
