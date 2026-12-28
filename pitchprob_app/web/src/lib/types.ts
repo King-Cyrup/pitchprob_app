@@ -115,7 +115,7 @@ export type MatchContext = {
 
 export type AiProbabilities = Record<Outcome, number> | null;
 
-/** One completed Grok analysis, as returned inside GET /api/matches/{id}. */
+/** One completed AI analysis, as returned inside GET /api/matches/{id}. */
 export type AiAnalysis = {
   analysis_id: string;
   created_at: string;

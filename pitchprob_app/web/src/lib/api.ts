@@ -84,7 +84,7 @@ export function getWeeklySlate(): Promise<WeeklySlateResponse> {
 }
 
 /**
- * Request on-demand AI analysis for a match (design section 10.2). Grok can
+ * Request on-demand AI analysis for a match (design section 10.2). The AI call can
  * take well over the page-fetch timeout, so this uses its own 90s budget.
  */
 export async function analyzeMatch(id: number): Promise<void> {

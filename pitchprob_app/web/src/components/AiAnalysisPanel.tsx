@@ -85,7 +85,7 @@ export default function AiAnalysisPanel({ match }: { match: MatchDetails }) {
         <h2 className={styles.sectionTitle} id="ai-heading">AI analysis</h2>
         <div className={styles.calmEmpty}>
           <p className={styles.muted}>
-            No AI analysis has been run for this match yet. Grok reviews the model&apos;s
+            No AI analysis has been run for this match yet. The AI reviews the model&apos;s
             forecast against verified pre-kickoff evidence — recent form, head-to-head
             history, injuries and lineups where a provider has them.
           </p>

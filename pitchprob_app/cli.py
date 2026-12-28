@@ -67,7 +67,7 @@ def status() -> None:
         print(f"AI analyses: {conn.execute('SELECT COUNT(*) FROM ai_analyses').fetchone()[0]}")
         usage = conn.execute(
             """SELECT COUNT(*) as calls, COALESCE(SUM(estimated_cost_usd), 0) as cost
-               FROM api_usage WHERE provider = 'xai'"""
+               FROM api_usage WHERE provider = 'openrouter'"""
         ).fetchone()
         print(f"AI API calls: {usage['calls']} (${usage['cost']:.4f} est spend)")
 
@@ -253,7 +253,7 @@ def _run_ai_batch() -> None:
 
 
 def _run_ai_status() -> None:
-    from config import XAI_DAILY_REQUEST_LIMIT, XAI_MONTHLY_SPEND_LIMIT_USD
+    from config import OPENROUTER_DAILY_REQUEST_LIMIT, OPENROUTER_MONTHLY_SPEND_LIMIT_USD
     with connect() as conn:
         ai_analyses = conn.execute("SELECT COUNT(*), status FROM ai_analyses GROUP BY status").fetchall()
         print("AI Analyses:")
@@ -268,13 +268,13 @@ def _run_ai_status() -> None:
                       COALESCE(SUM(cached_input_tokens), 0) as cached_tok,
                       COALESCE(SUM(estimated_cost_usd), 0) as cost,
                       COALESCE(SUM(success), 0) as successes
-               FROM api_usage WHERE provider = 'xai'"""
+               FROM api_usage WHERE provider = 'openrouter'"""
         ).fetchone()
-        print(f"\nxAI Grok API Usage:")
+        print(f"\nOpenRouter API Usage:")
         print(f"  Total requests: {usage['calls']} ({usage['successes']} successful)")
         print(f"  Tokens: {usage['in_tok']} in ({usage['cached_tok']} cached), {usage['out_tok']} out")
-        print(f"  Estimated Spend: ${usage['cost']:.4f} (monthly limit: ${XAI_MONTHLY_SPEND_LIMIT_USD:.2f})")
-        print(f"  Daily request limit: {XAI_DAILY_REQUEST_LIMIT}")
+        print(f"  Estimated Spend: ${usage['cost']:.4f} (monthly limit: ${OPENROUTER_MONTHLY_SPEND_LIMIT_USD:.2f})")
+        print(f"  Daily request limit: {OPENROUTER_DAILY_REQUEST_LIMIT}")
 
 
 def _run_compare(args) -> None:

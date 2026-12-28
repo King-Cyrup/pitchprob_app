@@ -4,10 +4,17 @@
 
 **Document type:** Technical system design\
 **Project:** PitchProb\
-**AI provider:** xAI Grok API\
+**AI provider:** OpenRouter (LLM API) — amended 2026-12-28\
 **Primary objective:** Improve football prediction quality through
 AI-assisted match intelligence, mathematical modelling, probability
 validation, and continuous evaluation.
+
+> **Amendment (2026-12-28):** the AI provider was switched from the xAI Grok
+> API to OpenRouter (`ai_client.py`, chat-completions with strict JSON-schema
+> structured output). All references to "Grok" in this document should now be
+> read as "the AI analysis provider". Contracts, budget caps, decision
+> gating, caching, and the immutable-snapshot architecture are unchanged;
+> the daily request cap was raised from 13 to 22.
 
 ------------------------------------------------------------------------
 

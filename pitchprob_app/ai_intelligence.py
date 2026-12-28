@@ -1,4 +1,4 @@
-"""Build timestamped, source-tracked context for Grok match analysis."""
+"""Build timestamped, source-tracked context for AI match analysis."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from ai_grok import GrokClient
+from ai_client import OpenRouterClient
 from db import connect
 
 
@@ -303,13 +303,13 @@ def save_ai_analysis(
 
 def analyze_match(
     match_id: int,
-    client: GrokClient | None = None,
+    client: OpenRouterClient | None = None,
     sportmonks_data: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     context = build_match_context(match_id, sportmonks_data=sportmonks_data)
-    grok = client or GrokClient()
+    ai_client_instance = client or OpenRouterClient()
     try:
-        analysis = grok.analyze_match(context)
+        analysis = ai_client_instance.analyze_match(context)
         analysis_id = save_ai_analysis(
             match_id=match_id,
             context=context,

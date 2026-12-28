@@ -9,7 +9,7 @@ Jobs, each with a minimum interval between successful runs:
                        it (defaults to every 12h)
 - ``ai_batch``               analyze eligible upcoming fixtures (``ai_pipeline`` is
                              idempotent and re-bills nothing for cached analyses;
-                             the Grok client enforces the daily/spend caps)
+                             the AI client enforces the daily/spend caps)
 - ``challenger_evaluation``  paired champion vs AI-assisted comparison over graded
                              out-of-sample snapshots, recorded as history (§12.4)
 - ``monitoring``             model monitoring (defaults to weekly)

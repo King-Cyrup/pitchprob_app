@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config, db, modeling, names, predict, evaluate, sync_fixtures, load_history, report, tracker  # noqa: E402
-import eligibility, ensemble, recalibrate, decide, ai_grok, ai_intelligence, sportmonks, decision_engine  # noqa: E402
+import eligibility, ensemble, recalibrate, decide, ai_client, ai_intelligence, sportmonks, decision_engine  # noqa: E402
 
 TEAMS = ["Man City", "Man United", "Arsenal", "Chelsea", "Liverpool", "Tottenham", "Newcastle", "Wolves",
          "Brighton", "Everton", "Fulham", "Leeds", "Nott'm Forest", "West Ham", "Aston Villa", "Brentford",
@@ -196,9 +196,9 @@ def test_decision_engine_is_conservative_and_caps_ai_adjustments():
     assert disagreed["no_pick"] is True
 
 
-def test_grok_client_requires_secret_and_validates_structured_output(env):
-    client = ai_grok.GrokClient(api_key="", daily_limit=13, monthly_limit_usd=5)
-    with pytest.raises(ai_grok.GrokConfigurationError):
+def test_openrouter_client_requires_secret_and_validates_structured_output(env):
+    client = ai_client.OpenRouterClient(api_key="", daily_limit=22, monthly_limit_usd=5)
+    with pytest.raises(ai_client.AIConfigurationError):
         client.check_ready()
 
     class FakeResponse:
@@ -207,24 +207,27 @@ def test_grok_client_requires_secret_and_validates_structured_output(env):
         @staticmethod
         def json():
             return {
-                "output_text": json.dumps({
-                    "match_id": "7101",
-                    "analysis_timestamp": "2026-10-30T12:00:00Z",
-                    "evidence_summary": "The model probabilities are based on local data.",
-                    "supporting_factors": ["Recent form"],
-                    "challenging_factors": [],
-                    "draw_observations": "No verified draw-specific evidence.",
-                    "missing_or_uncertain": ["Confirmed lineup"],
-                    "suggested_adjustment": None,
-                    "adjustment_explanation": "No verified evidence supports a change.",
-                    "analysis_confidence": "low",
-                    "source_references": [],
-                    "recommendation": "retain",
-                }),
+                "choices": [
+                    {"message": {"content": json.dumps({
+                        "match_id": "7101",
+                        "analysis_timestamp": "2026-10-30T12:00:00Z",
+                        "evidence_summary": "The model probabilities are based on local data.",
+                        "supporting_factors": ["Recent form"],
+                        "challenging_factors": [],
+                        "draw_observations": "No verified draw-specific evidence.",
+                        "missing_or_uncertain": ["Confirmed lineup"],
+                        "suggested_adjustment": None,
+                        "adjustment_explanation": "No verified evidence supports a change.",
+                        "analysis_confidence": "low",
+                        "source_references": [],
+                        "recommendation": "retain",
+                    })}}
+                ],
                 "usage": {
-                    "input_tokens": 200,
-                    "output_tokens": 100,
-                    "input_tokens_details": {"cached_tokens": 50},
+                    "prompt_tokens": 200,
+                    "completion_tokens": 100,
+                    "prompt_tokens_details": {"cached_tokens": 50},
+                    "cost": 0.0012,
                 },
             }
 
@@ -233,9 +236,9 @@ def test_grok_client_requires_secret_and_validates_structured_output(env):
         def post(*args, **kwargs):
             return FakeResponse()
 
-    client = ai_grok.GrokClient(
+    client = ai_client.OpenRouterClient(
         api_key="test-secret",
-        daily_limit=13,
+        daily_limit=22,
         monthly_limit_usd=5,
         session=FakeSession(),
     )
@@ -247,11 +250,14 @@ def test_grok_client_requires_secret_and_validates_structured_output(env):
     assert first["recommendation"] == "retain"
     assert second == first
     with db.connect() as conn:
-        usage = conn.execute("SELECT success, input_tokens, output_tokens FROM api_usage").fetchall()
+        usage = conn.execute(
+            "SELECT success, input_tokens, output_tokens, estimated_cost_usd FROM api_usage"
+        ).fetchall()
     assert len(usage) == 1
     assert usage[0]["success"] == 1
     assert usage[0]["input_tokens"] == 200
     assert usage[0]["output_tokens"] == 100
+    assert abs(usage[0]["estimated_cost_usd"] - 0.0012) < 1e-9
 
 
 def test_ai_intelligence_context_is_cutoff_safe_and_marks_missing_data(env):
@@ -293,7 +299,7 @@ def test_ai_intelligence_context_is_cutoff_safe_and_marks_missing_data(env):
     assert context["modules"]["lineup"]["status"] == "unavailable"
     assert context["modules"]["tactical"]["status"] == "unavailable"
 
-    class FakeGrok:
+    class FakeAI:
         @staticmethod
         def analyze_match(payload):
             return {
@@ -311,7 +317,7 @@ def test_ai_intelligence_context_is_cutoff_safe_and_marks_missing_data(env):
                 "recommendation": "retain",
             }
 
-    result = ai_intelligence.analyze_match(8101, client=FakeGrok())
+    result = ai_intelligence.analyze_match(8101, client=FakeAI())
     assert result["analysis"]["recommendation"] == "retain"
     with db.connect() as conn:
         row = conn.execute(
@@ -670,8 +676,8 @@ def test_ai_and_prediction_endpoints(env, monkeypatch):
     assert mkts["btts"] == {"yes": 0.50, "no": 0.50}
     assert mkts["player_goalscorer"]["available"] is False
 
-    # AI analyze endpoint (with Fake Grok Client)
-    class FakeGrok:
+    # AI analyze endpoint (with Fake AI Client)
+    class FakeAI:
         @staticmethod
         def analyze_match(payload):
             return {
@@ -689,8 +695,7 @@ def test_ai_and_prediction_endpoints(env, monkeypatch):
                 "recommendation": "retain",
             }
 
-    monkeypatch.setattr(ai_intelligence, "GrokClient", lambda **kwargs: FakeGrok())
-    monkeypatch.setattr(ai_grok, "GrokClient", lambda **kwargs: FakeGrok())
+    monkeypatch.setattr(ai_intelligence, "OpenRouterClient", lambda **kwargs: FakeAI())
 
     analyze_res = client.post("/api/ai/analyze/9101")
     assert analyze_res.status_code == 200
@@ -1007,7 +1012,7 @@ def test_check_access_and_status(env, monkeypatch, capsys):
     assert "AI analyses:" in out
     cli._run_ai_status()
     ai_out = capsys.readouterr().out
-    assert "xAI Grok API Usage:" in ai_out
+    assert "OpenRouter API Usage:" in ai_out
 
 
 def test_lock_before_kickoff(env, monkeypatch):
@@ -1099,7 +1104,7 @@ def test_ai_decision_persists_immutable_snapshot_version(env):
     import ai_pipeline
 
     _insert_snapshot_match(8301)
-    monkey_analysis = type("FakeGrok", (), {"analyze_match": staticmethod(_retain_analysis)})()
+    monkey_analysis = type("FakeAI", (), {"analyze_match": staticmethod(_retain_analysis)})()
 
     first = ai_pipeline.record_decision(8301, client=monkey_analysis)
     assert first["analysis_reused"] is False
@@ -1145,59 +1150,59 @@ def _kickoff_in_hours(hours: float) -> str:
 
 
 def test_ai_batch_skips_cached_and_stops_on_usage_limit(env, monkeypatch):
-    import ai_grok
+    import ai_client
     import ai_pipeline
 
     for mid, hours in ((8302, 14), (8303, 20), (8304, 26)):
         _insert_snapshot_match(mid, kickoff=_kickoff_in_hours(hours))
 
-    class LimitedGrok:
+    class LimitedAI:
         calls = 0
 
         @classmethod
         def analyze_match(cls, payload):
             cls.calls += 1
             if cls.calls >= 2:
-                raise ai_grok.GrokUsageLimitError("Daily Grok request limit reached (13).")
+                raise ai_client.AIUsageLimitError("Daily AI request limit reached (22).")
             return _retain_analysis(payload)
 
-    summary = ai_pipeline.run_batch(client=LimitedGrok)
+    summary = ai_pipeline.run_batch(client=LimitedAI)
     assert summary["analyzed"] == [8302]
     assert summary["failed"] == []
     assert summary["stopped"] is not None and "limit" in summary["stopped"].lower()
 
     # Second pass: the cached match must not be billed again; the others hit
     # the usage limit and stop the batch.
-    class LimitGrok:
+    class LimitAI:
         billed = []
 
         @classmethod
         def analyze_match(cls, payload):
             cls.billed.append(int(payload["match_id"]))
-            raise ai_grok.GrokUsageLimitError("Daily Grok request limit reached (13).")
+            raise ai_client.AIUsageLimitError("Daily AI request limit reached (22).")
 
-    second = ai_pipeline.run_batch(client=LimitGrok)
+    second = ai_pipeline.run_batch(client=LimitAI)
     assert second["skipped_cached"] == [8302]
     assert second["analyzed"] == []
-    assert LimitGrok.billed == [8303]  # 8302 never re-billed; batch halts at first limit error
+    assert LimitAI.billed == [8303]  # 8302 never re-billed; batch halts at first limit error
     assert second["stopped"] is not None and "limit" in second["stopped"].lower()
 
 
 def test_ai_batch_continues_after_per_match_request_error(env):
-    import ai_grok
+    import ai_client
     import ai_pipeline
 
     for mid, hours in ((8312, 14), (8313, 20)):
         _insert_snapshot_match(mid, kickoff=_kickoff_in_hours(hours))
 
-    class FlakyGrok:
+    class FlakyAI:
         @staticmethod
         def analyze_match(payload):
             if int(payload["match_id"]) == 8312:
-                raise ai_grok.GrokRequestError("upstream timeout")
+                raise ai_client.AIRequestError("upstream timeout")
             return _retain_analysis(payload)
 
-    summary = ai_pipeline.run_batch(client=FlakyGrok)
+    summary = ai_pipeline.run_batch(client=FlakyAI)
     assert [f["match_id"] for f in summary["failed"]] == [8312]
     assert summary["analyzed"] == [8313]
     assert summary["stopped"] is None
@@ -1209,7 +1214,7 @@ def test_ai_batch_ignores_fixtures_outside_kickoff_window(env, monkeypatch):
     _insert_snapshot_match(8322, kickoff=_kickoff_in_hours(20))       # inside window
     _insert_snapshot_match(8323, kickoff=_kickoff_in_hours(24 * 6))   # 6 days out
 
-    class RecordingGrok:
+    class RecordingAI:
         billed = []
 
         @classmethod
@@ -1217,17 +1222,17 @@ def test_ai_batch_ignores_fixtures_outside_kickoff_window(env, monkeypatch):
             cls.billed.append(int(payload["match_id"]))
             return _retain_analysis(payload)
 
-    summary = ai_pipeline.run_batch(client=RecordingGrok)
+    summary = ai_pipeline.run_batch(client=RecordingAI)
     assert summary["analyzed"] == [8322]
-    assert RecordingGrok.billed == [8322]
+    assert RecordingAI.billed == [8322]
 
     # Widening the window to 7 days makes the far fixture eligible again.
     import config
     monkeypatch.setattr(config, "AI_BATCH_KICKOFF_WINDOW_HOURS", 7 * 24)
-    summary = ai_pipeline.run_batch(client=RecordingGrok)
+    summary = ai_pipeline.run_batch(client=RecordingAI)
     assert summary["skipped_cached"] == [8322]  # 8322 re-gated from cache, not re-billed
     assert summary["analyzed"] == [8323]
-    assert sorted(RecordingGrok.billed) == [8322, 8323]
+    assert sorted(RecordingAI.billed) == [8322, 8323]
 
 
 def test_cli_ai_analyze_persists_decision(env, capsys, monkeypatch):
@@ -1235,8 +1240,8 @@ def test_cli_ai_analyze_persists_decision(env, capsys, monkeypatch):
     import cli
 
     _insert_snapshot_match(8321)
-    monkeypatch.setattr(ai_intelligence, "GrokClient", lambda **kwargs: type(
-        "FakeGrok", (), {"analyze_match": staticmethod(_retain_analysis)})())
+    monkeypatch.setattr(ai_intelligence, "OpenRouterClient", lambda **kwargs: type(
+        "FakeAI", (), {"analyze_match": staticmethod(_retain_analysis)})())
 
     cli._run_ai_analyze(8321)
     out = capsys.readouterr().out
@@ -1553,16 +1558,13 @@ def test_scheduler_includes_challenger_job(env):
 
 def test_ai_analyze_endpoint_is_rate_limited(env, monkeypatch):
     from fastapi.testclient import TestClient
-    import ai_grok
     import ai_intelligence
     import app as webapp
 
     monkeypatch.delenv("APP_PASSWORD", raising=False)
     _insert_snapshot_match(8701)
-    monkeypatch.setattr(ai_intelligence, "GrokClient", lambda **kwargs: type(
-        "FakeGrok", (), {"analyze_match": staticmethod(_retain_analysis)})())
-    monkeypatch.setattr(ai_grok, "GrokClient", lambda **kwargs: type(
-        "FakeGrok", (), {"analyze_match": staticmethod(_retain_analysis)})())
+    monkeypatch.setattr(ai_intelligence, "OpenRouterClient", lambda **kwargs: type(
+        "FakeAI", (), {"analyze_match": staticmethod(_retain_analysis)})())
     webapp._ai_rate_buckets.clear()
 
     client = TestClient(webapp.app)

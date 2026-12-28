@@ -37,7 +37,7 @@ export default function RequestAiAnalysis({ matchId }: { matchId: number }) {
     return (
       <div className={styles.aiRequest}>
         <p className={styles.aiRequestNote} role="status">
-          Analyzing the match with Grok. This usually takes under a minute.
+          Analyzing the match with AI. This usually takes under a minute.
         </p>
       </div>
     );

@@ -45,8 +45,8 @@ def record_decision(
     """Analyze (or reuse) a match's AI analysis, gate it, and persist the decision.
 
     Reuses the latest completed analysis for the current forecast cutoff instead
-    of re-billing Grok. Raises KeyError/ValueError from context building,
-    ai_grok errors from the client, and ValueError for malformed AI output.
+    of re-billing the AI provider. Raises KeyError/ValueError from context building,
+    ai_client errors from the client, and ValueError for malformed AI output.
     """
     import ai_intelligence
 
@@ -170,7 +170,7 @@ def eligible_matches() -> list[int]:
 
 def run_batch(client: Any | None = None, limit: int | None = None) -> dict[str, Any]:
     """Analyze eligible upcoming fixtures until the batch limit or the daily
-    Grok budget is exhausted (design section 10.1). Eligibility is limited to
+    AI budget is exhausted (design section 10.1). Eligibility is limited to
     fixtures inside the kickoff window (config.AI_BATCH_KICKOFF_WINDOW_HOURS).
 
     Fixtures whose current-cutoff analysis already exists are re-gated and
@@ -178,7 +178,7 @@ def run_batch(client: Any | None = None, limit: int | None = None) -> dict[str, 
     usage-limit or configuration errors; per-match request errors are recorded
     and the batch continues.
     """
-    import ai_grok
+    import ai_client
 
     analyzed: list[int] = []
     skipped: list[int] = []
@@ -190,7 +190,7 @@ def run_batch(client: Any | None = None, limit: int | None = None) -> dict[str, 
             break
         try:
             result = record_decision(match_id, client=client)
-        except (ai_grok.GrokUsageLimitError, ai_grok.GrokConfigurationError) as err:
+        except (ai_client.AIUsageLimitError, ai_client.AIConfigurationError) as err:
             stopped = f"{type(err).__name__}: {err}"
             break
         except Exception as err:  # per-match failure, keep going

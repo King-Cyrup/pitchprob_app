@@ -59,7 +59,7 @@ def _check_ai_rate_limit(request: Request) -> None:
     """Cheap per-client limiter for the expensive AI analysis endpoint (§15).
 
     In-memory, so it resets on restart — sufficient for a single-process
-    deployment whose real protection is the Grok daily/spend caps.
+    deployment whose real protection is the AI daily/spend caps.
     """
     client = request.client.host if request.client else "unknown"
     now = time.monotonic()
@@ -1004,7 +1004,7 @@ def api_match(match_id: int) -> dict:
 
 @app.post("/api/ai/analyze/{match_id}", dependencies=[Depends(require_login)])
 def api_ai_analyze(match_id: int, request: Request) -> dict:
-    import ai_grok
+    import ai_client
     import ai_intelligence
     import ai_pipeline
 
@@ -1022,12 +1022,12 @@ def api_ai_analyze(match_id: int, request: Request) -> dict:
         # gates it through the decision engine, and persists the decision as a
         # new immutable snapshot version.
         result = ai_pipeline.record_decision(match_id, context=context)
-    except ai_grok.GrokConfigurationError as err:
-        raise HTTPException(status_code=503, detail=f"Grok AI service unconfigured: {err}")
-    except ai_grok.GrokUsageLimitError as err:
-        raise HTTPException(status_code=429, detail=f"Grok AI usage limit reached: {err}")
-    except ai_grok.GrokRequestError as err:
-        raise HTTPException(status_code=502, detail=f"Grok AI service request error: {err}")
+    except ai_client.AIConfigurationError as err:
+        raise HTTPException(status_code=503, detail=f"AI service unconfigured: {err}")
+    except ai_client.AIUsageLimitError as err:
+        raise HTTPException(status_code=429, detail=f"AI usage limit reached: {err}")
+    except ai_client.AIRequestError as err:
+        raise HTTPException(status_code=502, detail=f"AI service request error: {err}")
     except ValueError as err:
         raise HTTPException(status_code=500, detail=f"AI analysis failed: {err}")
     except Exception as err:
@@ -1335,7 +1335,7 @@ def api_model_comparison() -> dict:
         ai_count = conn.execute("SELECT COUNT(*) FROM ai_analyses").fetchone()[0]
         usage = conn.execute(
             """SELECT COUNT(*) as calls, COALESCE(SUM(estimated_cost_usd), 0) as cost
-               FROM api_usage WHERE provider = 'xai'"""
+               FROM api_usage WHERE provider = 'openrouter'"""
         ).fetchone()
 
     eval_items = []
@@ -1358,7 +1358,7 @@ def api_model_comparison() -> dict:
         "challengers": [
             {"version": "dc_elo50", "description": "Dixon-Coles + Elo Blend (50%)"},
             {"version": "dc_calibrated", "description": "Multiclass-Calibrated Dixon-Coles"},
-            {"version": "ai_grok_assisted", "description": "Grok AI Contextual Assisted"},
+            {"version": "ai_assisted", "description": "AI Contextual Assisted"},
         ],
         "evaluations": eval_items,
         "ai_metrics": {

@@ -3,7 +3,7 @@
 Update this file whenever the current phase, active feature, or implementation state changes.
 
 ## Current Phase
-Phase 7: API & System Integration — code-complete; live Grok validation blocked on xAI credits.
+Phase 7: API & System Integration — code-complete; AI provider switched to OpenRouter (2026-12-28), live validation pending first funded run.
 
 ## Current Goal
 1. ~~Connect `predict.py` snapshot writing to store original, AI, final probabilities, analysis IDs, and NO PICK status.~~ Done (verified in working tree).
@@ -12,7 +12,7 @@ Phase 7: API & System Integration — code-complete; live Grok validation blocke
 4. ~~Update `/api/matches/{match_id}` to expose the 6-point analysis breakdown~~ Done.
 5. ~~Add CLI subcommands `ai-analyze` and `ai-status`~~ Done.
 6. ~~Add unit/integration tests for new endpoints and pipelines~~ Done (56 passed, 1 skipped).
-7. Live end-to-end Grok validation on a real fixture — blocked: xAI account out of credits / spending cap (HTTP 403 `permission-denied`).
+7. ~~Live end-to-end AI validation on a real fixture~~ — provider switched to OpenRouter (2026-12-28); validate on first real run now that the user has OpenRouter credit.
 
 ## Completed
 - **Phase 1: Repository & Architecture Audit**: Completed.
@@ -26,7 +26,7 @@ Phase 7: API & System Integration — code-complete; live Grok validation blocke
 - **Repo merge conflict resolution**: Completed (2026-12-21). Merge of 75db24b (2026-12-20 data refresh) resolved by taking theirs: fresher models (trained 2026-12-20), 555 fixtures (12 upcoming), identical schemas.
 
 ## In Progress
-- Live Grok validation (Step 2): deferred until xAI credits are added. When credits land, run `python cli.py ai-analyze 560701` (Chelsea v Aston Villa, 2026-12-21 20:00 UTC) or `python cli.py ai-analyze --all` for the full slate; everything up to the HTTP call is verified, and mocked tests cover the full path.
+- Live AI validation (Step 2): provider is now OpenRouter; run `python cli.py ai-analyze <match_id>` once `OPENROUTER_API_KEY` is set in `.env`. Everything up to the HTTP call is verified, and mocked tests cover the full path.
 
 ## Completed
 - **Phase 1: Repository & Architecture Audit**: Completed.
@@ -52,9 +52,11 @@ Phase 7: API & System Integration — code-complete; live Grok validation blocke
 
 - **Match details UX polish (2026-12-25)**: Completed. Match detail tab strip now scrolls with the mouse wheel (new `WheelScroller` client component wraps the tab nav; only intercepts the wheel when the strip actually overflows). Tightened the matchday hero and page header (smaller paddings, icon, and type sizes, desktop + mobile) so they take noticeably less vertical space.
 
+- **Provider swap: Grok → OpenRouter (2026-12-28)**: Completed. New `ai_client.py` (`OpenRouterClient`) replaces deleted `ai_grok.py`: chat-completions (`/chat/completions`) with strict `response_format: json_schema` (12-key schema, `recommendation` enum), automatic single retry without the schema on HTTP 400 (models that reject structured output), fenced-JSON extraction fallback, `temperature 0`, `usage.include` for real cost capture (`usage.cost` recorded instead of the old hardcoded Grok price table, with a cheap-model fallback estimate). Exception classes renamed `Grok*Error` → `AI*Error`; rewired `ai_intelligence`, `ai_pipeline`, `app.py` (503/429/502 handlers), `cli.py` `ai-status` (now prints "OpenRouter API Usage"), scheduler docstring, README, `.env.example`/`.env`; `api_usage` provider is now `'openrouter'`; challenger label `ai_grok_assisted` → `ai_assisted`. Web copy de-Grok'd (AiAnalysisPanel, RequestAiAnalysis, api.ts/types.ts comments). Daily request cap raised 13 → 22 per user request; user's OpenRouter key set in `.env`. Tests renamed/rewritten for the new client (fake chat-completions shape, cost assertion); design doc amended (provider note at top). Suite: 67 passed, 1 skipped, 1 pre-existing failure (`test_scheduler_lineup_refresh_job_end_to_end`, date-drift, verified failing on the untouched tree).
+
 ## Next Up
-- PostgreSQL migration when concurrent workloads demand it (design §3/§11); sports data UX polish; live Grok validation once xAI credits are added.
-- Live Grok validation once xAI credits are added (then the button's happy path and `ai-analyze --all` are one run away).
+- Live OpenRouter validation on a real fixture once `OPENROUTER_API_KEY` is in `.env` (then the button's happy path and `ai-analyze --all` are one run away).
+- ESPN evidence adapter (task #2): replace SportMonks behind an `EVIDENCE_PROVIDER` knob.
 
 ## Open Questions
 - Corner and player goalscorer markets: Corner models exist for club leagues (BL1, FL1, PD, PL, SA) using Poisson/NegBinomial; national and CL lack corner stats and remain marked unavailable. Player goalscorer markets remain disabled until verified player xG and starting lineups are systematically available.

@@ -187,7 +187,7 @@ The design target is a Next.js frontend on Vercel and the FastAPI backend on Ren
   disk (`PITCHPROB_DATA_DIR=/var/data`) for SQLite, and `SCHEDULER_IN_PROCESS=1` so
   the background scheduler (data pipeline, lineup refresh, AI batch, challenger
   evaluation, monitoring) runs inside the API process. Set the secret env vars
-  (`FOOTBALL_DATA_TOKEN`, `XAI_API_KEY`, `SPORTMONKS_API_KEY`, `APP_PASSWORD`) in
+  (`FOOTBALL_DATA_TOKEN`, `OPENROUTER_API_KEY`, `SPORTMONKS_API_KEY`, `APP_PASSWORD`) in
   the Render dashboard — never commit them.
 - The frontend (`web/`) deploys to Vercel; copy `web/.env.example` to configure
   `API_BASE_URL` and the API credentials.
