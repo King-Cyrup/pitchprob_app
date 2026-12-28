@@ -10,6 +10,9 @@ from typing import Any
 from ai_client import OpenRouterClient
 from db import connect
 
+import config
+import importlib
+
 
 def _iso_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -93,8 +96,12 @@ def match_intelligence(
     form_home: list[dict[str, Any]],
     form_away: list[dict[str, Any]],
     h2h: list[dict[str, Any]],
-    sportmonks_data: dict[str, Any] | None = None,
+    evidence_data: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    provider_label = {
+        "espn": "ESPN",
+        "sportmonks": "SportMonks v3",
+    }.get((evidence_data or {}).get("provider") or "", "Evidence provider")
     injury_module: dict[str, Any] = {
         "status": "unavailable",
         "source": None,
@@ -108,22 +115,22 @@ def match_intelligence(
         "reason": "No verified lineup provider is configured.",
     }
     missing_or_uncertain = ["verified tactical context"]
-    if sportmonks_data and sportmonks_data.get("unavailable"):
+    if evidence_data and evidence_data.get("unavailable"):
         injury_module = {
             "status": "available",
-            "source": "SportMonks v3 sidelined data",
-            "unavailable_players": sportmonks_data["unavailable"],
-            "as_of": sportmonks_data.get("source_fetched_at") or forecast_cutoff,
+            "source": f"{provider_label} sidelined data",
+            "unavailable_players": evidence_data["unavailable"],
+            "as_of": evidence_data.get("source_fetched_at") or forecast_cutoff,
         }
     else:
         missing_or_uncertain.append("injury availability")
 
-    if sportmonks_data and sportmonks_data.get("lineups"):
+    if evidence_data and evidence_data.get("lineups"):
         lineup_module = {
             "status": "available",
-            "source": "SportMonks v3 lineups data",
-            "lineup_players": sportmonks_data["lineups"],
-            "as_of": sportmonks_data.get("source_fetched_at") or forecast_cutoff,
+            "source": f"{provider_label} lineups data",
+            "lineup_players": evidence_data["lineups"],
+            "as_of": evidence_data.get("source_fetched_at") or forecast_cutoff,
         }
     else:
         missing_or_uncertain.append("confirmed lineups")
@@ -194,7 +201,7 @@ def match_intelligence(
 
 def build_match_context(
     match_id: int,
-    sportmonks_data: dict[str, Any] | None = None,
+    evidence_data: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     with connect() as conn:
         row = conn.execute(
@@ -224,20 +231,21 @@ def build_match_context(
         form_home = _team_form(conn, row["league"], row["home"], cutoff)
         form_away = _team_form(conn, row["league"], row["away"], cutoff)
         h2h = _head_to_head(conn, row["league"], row["home"], row["away"], cutoff)
-        if sportmonks_data is None:
+        if evidence_data is None:
+            provider = getattr(config, "EVIDENCE_PROVIDER", "espn")
             cache_row = conn.execute(
                 """SELECT payload_json FROM provider_cache
-                   WHERE provider = 'sportmonks' AND cache_key LIKE ?
+                   WHERE provider = ? AND cache_key LIKE ?
                    ORDER BY fetched_at DESC LIMIT 1""",
-                (f"%{match_id}%",),
+                (provider, f"%{match_id}%",),
             ).fetchone()
             if cache_row:
                 try:
                     cached_payload = json.loads(cache_row["payload_json"])
-                    from sportmonks import normalize_fixture
-                    sportmonks_data = normalize_fixture(cached_payload)
+                    module = importlib.import_module(provider)
+                    evidence_data = module.normalize_fixture(cached_payload)
                 except Exception:
-                    sportmonks_data = None
+                    evidence_data = None
 
     probabilities = {
         "H": float(row["p_home"]),
@@ -263,7 +271,7 @@ def build_match_context(
         form_home=form_home,
         form_away=form_away,
         h2h=h2h,
-        sportmonks_data=sportmonks_data,
+        evidence_data=evidence_data,
     )
 
 
@@ -304,9 +312,9 @@ def save_ai_analysis(
 def analyze_match(
     match_id: int,
     client: OpenRouterClient | None = None,
-    sportmonks_data: dict[str, Any] | None = None,
+    evidence_data: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    context = build_match_context(match_id, sportmonks_data=sportmonks_data)
+    context = build_match_context(match_id, evidence_data=evidence_data)
     ai_client_instance = client or OpenRouterClient()
     try:
         analysis = ai_client_instance.analyze_match(context)

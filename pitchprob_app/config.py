@@ -28,20 +28,28 @@ _load_dotenv()
 
 # key = our short code (also the football-data.org competition code)
 # fd_code = football-data.org competition code, pb_name = penaltyblog / football-data.co.uk name
+# espn_slug = ESPN site-API soccer slug (evidence provider); None = not covered
 LEAGUES = {
     "PL": {"name": "Premier League", "country": "England", "fd_code": "PL", "pb_name": "ENG Premier League",
+           "espn_slug": "eng.1",
            "emblem_url": "https://crests.football-data.org/PL.png", "kind": "club"},
     "PD": {"name": "La Liga", "country": "Spain", "fd_code": "PD", "pb_name": "ESP La Liga",
+           "espn_slug": "esp.1",
            "emblem_url": "https://crests.football-data.org/PD.png", "kind": "club"},
     "SA": {"name": "Serie A", "country": "Italy", "fd_code": "SA", "pb_name": "ITA Serie A",
+           "espn_slug": "ita.1",
            "emblem_url": "https://crests.football-data.org/SA.png", "kind": "club"},
     "BL1": {"name": "Bundesliga", "country": "Germany", "fd_code": "BL1", "pb_name": "DEU Bundesliga 1",
+            "espn_slug": "ger.1",
             "emblem_url": "https://crests.football-data.org/BL1.png", "kind": "club"},
     "FL1": {"name": "Ligue 1", "country": "France", "fd_code": "FL1", "pb_name": "FRA Ligue 1",
+            "espn_slug": "fra.1",
             "emblem_url": "https://crests.football-data.org/FL1.png", "kind": "club"},
     "CL": {"name": "Champions League", "country": "Europe", "fd_code": "CL", "pb_name": None,
+           "espn_slug": None,
            "emblem_url": "https://crests.football-data.org/CL.png", "kind": "club"},
     "UNL": {"name": "UEFA Nations League", "country": "Europe", "fd_code": "UNL", "pb_name": None,
+            "espn_slug": None,
             "emblem_url": None, "kind": "national"},
 }
 
@@ -58,6 +66,9 @@ OPENROUTER_REQUEST_TIMEOUT_SECONDS = float(os.environ.get("OPENROUTER_REQUEST_TI
 AI_BATCH_KICKOFF_WINDOW_HOURS = int(os.environ.get("AI_BATCH_KICKOFF_WINDOW_HOURS", "48"))
 SPORTMONKS_API_KEY = os.environ.get("SPORTMONKS_API_KEY", "")
 SPORTMONKS_API_TOKEN = os.environ.get("SPORTMONKS_API_TOKEN", "")
+# Which evidence provider feeds lineup/injury context to the AI analysis:
+# "espn" (free, keyless) or "sportmonks" (paid). See scheduler.run_lineup_refresh.
+EVIDENCE_PROVIDER = os.environ.get("EVIDENCE_PROVIDER", "espn").strip().lower()
 SPORTMONKS_API_BASE_URL = os.environ.get(
     "SPORTMONKS_API_BASE_URL",
     "https://api.sportmonks.com/v3/football",

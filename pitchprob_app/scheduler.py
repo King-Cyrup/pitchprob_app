@@ -229,7 +229,7 @@ def _sm_start_datetime(item: dict[str, Any]) -> datetime | None:
 def _upcoming_fixtures(days_ahead: int) -> list[dict[str, Any]]:
     with db.connect() as conn:
         rows = conn.execute(
-            """SELECT fd_match_id, home, away, kickoff_utc
+            """SELECT fd_match_id, league, home, away, kickoff_utc
                FROM fixtures
                WHERE status IN ('SCHEDULED', 'TIMED')
                  AND home IS NOT NULL AND away IS NOT NULL
@@ -247,6 +247,7 @@ def _upcoming_fixtures(days_ahead: int) -> list[dict[str, Any]]:
             kickoff = kickoff.replace(tzinfo=timezone.utc)
         fixtures.append({
             "fd_match_id": row["fd_match_id"],
+            "league": row["league"],
             "home": row["home"],
             "away": row["away"],
             "kickoff_dt": kickoff,
@@ -255,16 +256,23 @@ def _upcoming_fixtures(days_ahead: int) -> list[dict[str, Any]]:
 
 
 def run_lineup_refresh() -> tuple[bool, str]:
-    """Fetch SportMonks evidence for the upcoming window and cache it per match.
+    """Fetch evidence for the upcoming window and cache it per match.
 
-    One date-range request per window (the client caches the range itself);
-    resolved fixtures additionally get a per-match cache entry keyed by our
-    fd_match_id, which is what `build_match_context` looks up.
+    Dispatches on config.EVIDENCE_PROVIDER: "espn" (free, keyless) by default,
+    or "sportmonks" (paid). Resolved fixtures get a per-match cache entry keyed
+    by our fd_match_id, which is what `build_match_context` looks up.
     """
+    import espn
     import sportmonks
 
-    if not (config.SPORTMONKS_API_KEY or config.SPORTMONKS_API_TOKEN):
-        return False, "SportMonks not configured - lineup evidence unavailable."
+    provider = (getattr(config, "EVIDENCE_PROVIDER", "espn") or "espn").strip().lower()
+    if provider == "espn":
+        client = espn.ESPNClient()
+        client.check_ready()
+    else:
+        if not (config.SPORTMONKS_API_KEY or config.SPORTMONKS_API_TOKEN):
+            return False, "SportMonks not configured - lineup evidence unavailable."
+        client = sportmonks.SportMonksClient()
 
     start = _utcnow().date()
     end = start + timedelta(days=config.FIXTURE_DAYS_AHEAD)
@@ -272,16 +280,27 @@ def run_lineup_refresh() -> tuple[bool, str]:
     if not fixtures:
         return True, "No upcoming fixtures in the window."
 
-    client = sportmonks.SportMonksClient()
-    payload = client.get_fixtures_between(start, end)
+    if provider == "espn":
+        league_codes = sorted({str(f["league"]) for f in fixtures if f.get("league")})
+        payload = client.get_fixtures_between(start, end, league_codes=league_codes)
+    else:
+        payload = client.get_fixtures_between(start, end)
     matches = resolve_schedule_matches(payload, fixtures)
     expires_at = datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
 
+    cache_fixture = (
+        espn.cache_fixture_for_match if provider == "espn" else sportmonks.cache_fixture_for_match
+    )
     cached = 0
     for fd_match_id, item in matches:
-        if sportmonks.cache_fixture_for_match(item, fd_match_id, expires_at):
+        if provider == "espn" and item.get("id"):
+            summary = client.get_event_summary(str(item.get("league")), str(item["id"]))
+            injuries = client.get_league_injuries(str(item.get("league")))
+            item = espn.build_evidence_item(item, summary, injuries)
+        if cache_fixture(item, fd_match_id, expires_at):
             cached += 1
-    return True, f"{cached}/{len(fixtures)} upcoming fixtures matched with SportMonks evidence."
+    label = "ESPN" if provider == "espn" else "SportMonks"
+    return True, f"{cached}/{len(fixtures)} upcoming fixtures matched with {label} evidence."
 
 
 def run_ai_batch() -> tuple[bool, str]:

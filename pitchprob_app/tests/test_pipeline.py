@@ -378,8 +378,135 @@ def test_sportmonks_normalizes_fixture_evidence_and_checks_configuration(env):
     assert normalized["data_quality"]["lineups_available"] is True
 
 
+def _espn_scoreboard_payload():
+    return {
+        "leagues": [{"slug": "eng.1"}],
+        "events": [
+            {
+                "id": "401879185",
+                "date": "2027-01-02T15:00Z",
+                "name": "Chelsea at Arsenal",
+                "competitions": [
+                    {
+                        "id": "401879185",
+                        "date": "2027-01-02T15:00Z",
+                        "status": {"type": {"state": "pre"}},
+                        "competitors": [
+                            {"homeAway": "home", "id": "1",
+                             "team": {"displayName": "Arsenal", "shortDisplayName": "Arsenal"}},
+                            {"homeAway": "away", "id": "2",
+                             "team": {"displayName": "Chelsea", "shortDisplayName": "Chelsea"}},
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_espn_client_maps_leagues_and_shapes_events(env):
+    import espn
+
+    class FakeResponse:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return _espn_scoreboard_payload()
+
+    class FakeSession:
+        calls = []
+
+        @staticmethod
+        def get(url, params=None, timeout=None):
+            FakeSession.calls.append((url, params))
+            return FakeResponse()
+
+    client = espn.ESPNClient(session=FakeSession())
+    client.check_ready()  # keyless: must not raise
+
+    start = date(2027, 1, 2)
+    payload = client.get_fixtures_between(start, start, league_codes=["PL", "CL"])
+
+    # CL has no espn_slug -> skipped; PL scoreboard requested once.
+    assert all("eng.1" in url for url, _ in FakeSession.calls)
+    assert all("ita.1" not in url for url, _ in FakeSession.calls)
+    item = payload["data"][0]
+    assert item["id"] == "401879185"
+    assert item["league"] == "PL"
+    assert item["name"] == "Arsenal vs Chelsea"
+    assert item["starting_at_timestamp"] == int(
+        datetime(2027, 1, 2, 15, 0, tzinfo=timezone.utc).timestamp()
+    )
+    assert [p["name"] for p in item["participants"]] == ["Arsenal", "Chelsea"]
+    # The scoreboard itself is cached for the day (second call hits the cache).
+    payload2 = client.get_fixtures_between(start, start, league_codes=["PL"])
+    assert payload2["data"] == payload["data"]
+    assert len(FakeSession.calls) == 1
+
+
+def test_espn_builds_evidence_item_and_normalizes(env):
+    import espn
+
+    item = {
+        "id": "401879185",
+        "league": "PL",
+        "name": "Arsenal vs Chelsea",
+        "home_team": "Arsenal",
+        "away_team": "Chelsea",
+        "starting_at": "2027-01-02T15:00:00+00:00",
+        "starting_at_timestamp": 1799046000,
+        "participants": [
+            {"id": "1", "name": "Arsenal", "short_name": "Arsenal"},
+            {"id": "2", "name": "Chelsea", "short_name": "Chelsea"},
+        ],
+    }
+    summary = {
+        "rosters": [
+            {"homeAway": "home", "team": {"id": "1", "displayName": "Arsenal"},
+             "roster": [
+                 {"starter": True, "athlete": {"id": "10", "displayName": "Player One"},
+                  "position": {"displayName": "Forward"}},
+                 {"starter": False, "athlete": {"id": "11", "displayName": "Player Three"},
+                  "position": {"displayName": "Midfielder"}},
+             ]},
+            {"homeAway": "away", "team": {"id": "2", "displayName": "Chelsea"}, "roster": []},
+        ]
+    }
+    injuries_payload = {
+        "injuries": [
+            {"team": {"id": "2", "displayName": "Chelsea"},
+             "injuries": [{"athlete": {"id": "20", "displayName": "Player Two"}, "status": "Out"}]},
+            {"team": {"id": "9", "displayName": "Liverpool"},
+             "injuries": [{"athlete": {"id": "30", "displayName": "Not Our Player"}, "status": "Out"}]},
+        ]
+    }
+
+    enriched = espn.build_evidence_item(item, summary, injuries_payload)
+    # Only the two participating teams' evidence is included.
+    assert [p["player_name"] for p in enriched["lineups"]] == ["Player One", "Player Three"]
+    assert [u["player_name"] for u in enriched["sidelined"]] == ["Player Two"]
+    assert enriched["sidelined"][0]["status"] == "Out"
+    assert enriched["lineups"][0]["type"] == "starter"
+    assert enriched["lineups"][1]["type"] == "substitute"
+
+    normalized = espn.normalize_fixture({"data": enriched})
+    assert normalized["provider"] == "espn"
+    assert normalized["fixture_id"] == "401879185"
+    assert normalized["participants"][0]["name"] == "Arsenal"
+    assert normalized["unavailable"][0]["player_name"] == "Player Two"
+    assert normalized["lineups"][0]["player_name"] == "Player One"
+    assert normalized["data_quality"] == {
+        "sidelined_available": True,
+        "lineups_available": True,
+        "participants_available": True,
+    }
+    assert normalized["source_fetched_at"]
+
+
 def test_sportmonks_context_integration(env):
-    sportmonks_data = {
+    evidence_data = {
+        "provider": "espn",
         "unavailable": [
             {"player_name": "Striker A", "status": "Knee Injury"}
         ],
@@ -402,13 +529,14 @@ def test_sportmonks_context_integration(env):
         form_home=[],
         form_away=[],
         h2h=[],
-        sportmonks_data=sportmonks_data,
+        evidence_data=evidence_data,
     )
 
     assert context["modules"]["injury"]["status"] == "available"
     assert context["modules"]["injury"]["unavailable_players"][0]["player_name"] == "Striker A"
     assert context["modules"]["lineup"]["status"] == "available"
     assert context["modules"]["lineup"]["lineup_players"][0]["player_name"] == "Midfielder B"
+    assert "ESPN" in context["modules"]["injury"]["source"]
     assert "injury availability" not in context["missing_or_uncertain"]
     assert "confirmed lineups" not in context["missing_or_uncertain"]
 
@@ -1379,7 +1507,9 @@ def test_scheduler_lineup_refresh_job_end_to_end(env, monkeypatch):
     import scheduler
     import sportmonks
 
-    kickoff = datetime(2026, 12, 24, 20, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(config, "EVIDENCE_PROVIDER", "sportmonks")
+    now = datetime.now(timezone.utc)
+    kickoff = now + timedelta(days=3)
     with db.connect() as conn:
         conn.execute(
             """INSERT INTO fixtures
@@ -1399,9 +1529,9 @@ def test_scheduler_lineup_refresh_job_end_to_end(env, monkeypatch):
 
     monkeypatch.setattr(config, "SPORTMONKS_API_KEY", "fake-key")
     monkeypatch.setattr(sportmonks, "SportMonksClient", FakeSportMonksClient)
-    # Keep the window fixed so the fixture falls inside it.
-    real_utcnow = scheduler._utcnow
-    monkeypatch.setattr(scheduler, "_utcnow", lambda: datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc))
+    # Freeze _utcnow to the same clock the fixture was written against, so the
+    # fixture falls inside the refresh window on any run date.
+    monkeypatch.setattr(scheduler, "_utcnow", lambda: now)
 
     ok, detail = scheduler.run_lineup_refresh()
     assert ok is True
@@ -1414,7 +1544,110 @@ def test_scheduler_lineup_refresh_job_end_to_end(env, monkeypatch):
     assert row is not None
     normalized = sportmonks.normalize_fixture(json.loads(row["payload_json"]))
     assert normalized["fixture_id"] == 19146701
-    # The real scheduler._utcnow is restored automatically by monkeypatch.
+
+
+def test_scheduler_lineup_refresh_espn_end_to_end(env, monkeypatch):
+    import config
+    import espn
+    import scheduler
+
+    monkeypatch.setattr(config, "EVIDENCE_PROVIDER", "espn")
+    now = datetime.now(timezone.utc)
+    kickoff = now + timedelta(days=3)
+    with db.connect() as conn:
+        conn.execute(
+            """INSERT INTO fixtures
+               (fd_match_id, league, season, kickoff_utc, status, home_fd, away_fd,
+                home, away, updated_at)
+               VALUES (8412, 'PL', '2026-2027', ?, 'SCHEDULED', 'Arsenal FC', 'Chelsea FC',
+                       'Arsenal', 'Chelsea', ?)""",
+            (kickoff.strftime("%Y-%m-%dT%H:%M:%SZ"), kickoff.isoformat()),
+        )
+
+    class FakeESPNClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def check_ready(self):
+            pass
+
+        def get_fixtures_between(self, start_date, end_date, *, league_codes=None):
+            assert "PL" in league_codes
+            event = dict(_espn_scoreboard_payload()["events"][0])
+            event["date"] = kickoff.strftime("%Y-%m-%dT%H:%MZ")
+            event["competitions"] = [dict(event["competitions"][0], date=event["date"])]
+            # Shape through the real converter so the fake mimics production.
+            return {"data": [espn._event_to_item(event, "PL")]}
+
+        def get_event_summary(self, league_code, event_id):
+            return {"rosters": [
+                {"homeAway": "home", "team": {"id": "1", "displayName": "Arsenal"},
+                 "roster": [{"starter": True,
+                             "athlete": {"id": "10", "displayName": "Player One"},
+                             "position": {"displayName": "Forward"}}]},
+            ]}
+
+        def get_league_injuries(self, league_code):
+            return {"injuries": [
+                {"team": {"id": "2", "displayName": "Chelsea"},
+                 "injuries": [{"athlete": {"id": "20", "displayName": "Player Two"},
+                               "status": "Out"}]},
+            ]}
+
+    monkeypatch.setattr(espn, "ESPNClient", FakeESPNClient)
+    monkeypatch.setattr(scheduler, "_utcnow", lambda: now)
+
+    ok, detail = scheduler.run_lineup_refresh()
+    assert ok is True
+    assert "1/1" in detail and "ESPN" in detail
+
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT payload_json FROM provider_cache WHERE provider = 'espn' AND cache_key LIKE '%8412%'"
+        ).fetchone()
+    assert row is not None
+    normalized = espn.normalize_fixture(json.loads(row["payload_json"]))
+    assert normalized["fixture_id"] == "401879185"
+    assert normalized["unavailable"][0]["player_name"] == "Player Two"
+    assert normalized["lineups"][0]["player_name"] == "Player One"
+
+
+def test_build_match_context_reads_espn_provider_cache(env, monkeypatch):
+    import config
+    import espn
+
+    monkeypatch.setattr(config, "EVIDENCE_PROVIDER", "espn")
+    _insert_snapshot_match(8413, created="2026-12-20T12:00:00Z",
+                           kickoff="2026-12-30T15:00:00Z")
+    item = {
+        "id": "401879199",
+        "league": "PL",
+        "name": "Arsenal vs Chelsea",
+        "starting_at": "2026-12-30T15:00:00+00:00",
+        "starting_at_timestamp": 1798734000,
+        "participants": [
+            {"id": "1", "name": "Arsenal", "short_name": "Arsenal"},
+            {"id": "2", "name": "Chelsea", "short_name": "Chelsea"},
+        ],
+        "lineups": [
+            {"participant_id": "1", "player_id": "10", "player_name": "Player One",
+             "position": "Forward", "type": "starter"},
+        ],
+        "sidelined": [
+            {"participant_id": "2", "player_id": "20", "player_name": "Player Two",
+             "status": "Out", "category": None, "start_date": None, "end_date": None},
+        ],
+        "lineups_available": True,
+        "injuries_available": True,
+    }
+    expires = datetime.now(timezone.utc) + timedelta(days=2)
+    assert espn.cache_fixture_for_match(item, 8413, expires) is True
+
+    context = ai_intelligence.build_match_context(8413)
+    assert context["modules"]["injury"]["status"] == "available"
+    assert context["modules"]["injury"]["unavailable_players"][0]["player_name"] == "Player Two"
+    assert context["modules"]["lineup"]["status"] == "available"
+    assert "ESPN" in context["modules"]["lineup"]["source"]
 
 
 def _insert_ai_graded(
