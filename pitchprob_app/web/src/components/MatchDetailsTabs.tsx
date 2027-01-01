@@ -282,7 +282,6 @@ export default function MatchDetailsTabs({
             >
               <TeamBadge name={match.home.name} crest={match.home.badge_url} large />
               <span className={styles.detailTeamName}>{match.home.name}</span>
-              <span className={styles.detailTeamAction}>View team matches</span>
             </Link>
             <div className={styles.detailKickoff}>
               {match.result ? `${match.result.home_goals}–${match.result.away_goals}` : "vs"}
@@ -294,7 +293,6 @@ export default function MatchDetailsTabs({
             >
               <TeamBadge name={match.away.name} crest={match.away.badge_url} large />
               <span className={styles.detailTeamName}>{match.away.name}</span>
-              <span className={styles.detailTeamAction}>View team matches</span>
             </Link>
           </div>
 

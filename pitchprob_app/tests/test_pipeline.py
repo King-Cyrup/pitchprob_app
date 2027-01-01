@@ -1144,13 +1144,15 @@ def test_streamlit_dashboard_smoke():
     result = AppTest.from_file(str(script), default_timeout=30).run()
 
     assert not result.exception
-    assert [item.value for item in result.title] == ["Matches"]
+    # The matches page renders its title inside the matchday hero markup.
+    markdown = "".join(item.value for item in result.markdown)
+    assert "Matches</h1>" in markdown or ">Matches</" in markdown
     buttons = [item.label for item in result.button]
-    assert any(label.startswith("Today") for label in buttons)
-    assert any(label.startswith("All ") for label in buttons)
-    assert any(label.startswith("Premier League ") for label in buttons)
-    assert any(label.startswith("Champions League ") for label in buttons)
-    assert any(label.startswith("UEFA Nations League ") for label in buttons)
+    assert any(label.startswith("Show fixtures for ") for label in buttons)
+    assert any(label.startswith("Filter matches by All") for label in buttons)
+    assert any(label.startswith("Filter matches by Premier League") for label in buttons)
+    assert any(label.startswith("Filter matches by Champions League") for label in buttons)
+    assert any(label.startswith("Filter matches by UEFA Nations League") for label in buttons)
     assert any(item.label.endswith("Matches") for item in result.button)
     assert any(item.label.endswith("Results") for item in result.button)
     assert any(item.label.endswith("Insights") for item in result.button)
@@ -1166,9 +1168,13 @@ def test_streamlit_dashboard_smoke():
         assert not result.exception
         assert [item.label for item in result.tabs] == [
             "Overview", "Goals", "Correct score", "Corners", "Form & H2H",
+            "Team matches", "AI analysis",
         ]
 
-    tomorrow = next(item for item in result.button if item.label.startswith("Tomorrow"))
+    tomorrow_iso = (datetime.now(timezone.utc).date() + timedelta(days=1)).isoformat()
+    tomorrow = next(
+        item for item in result.button if item.label == f"Show fixtures for {tomorrow_iso}"
+    )
     tomorrow.click().run()
     assert result.session_state["match_date"] == datetime.now(timezone.utc).date() + timedelta(days=1)
     assert not result.exception

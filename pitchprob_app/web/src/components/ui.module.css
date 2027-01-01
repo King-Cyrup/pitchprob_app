@@ -145,9 +145,21 @@
 .leagueEmblem { width: 19px; height: 19px; object-fit: contain; }
 .chipCount { font-variant-numeric: tabular-nums; }
 
-.matchLayout { display: grid; grid-template-columns: minmax(0, 13fr) minmax(0, 7fr); gap: 28px; max-width: 1200px; margin: 0 auto; align-items: start; }
+.matchLayout { display: grid; grid-template-columns: minmax(0, 13fr) minmax(0, 7fr); gap: 28px; max-width: 1200px; margin: 0 auto; align-items: start; min-height: calc(100vh - 152px); min-height: calc(100dvh - 152px); }
+/* Fixtures list keeps its natural page-flow overflow; only the details pane
+   is capped, pinned and internally scrolled, so the two scroll independently. */
 .matchListPane { min-width: 0; }
-.detailPane { min-width: 0; }
+.detailPane {
+  position: sticky;
+  min-width: 0;
+  top: 140px; /* stays below the sticky date/league strip (~129px tall) */
+  max-height: calc(100vh - 152px);
+  max-height: calc(100dvh - 152px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.detailPane::-webkit-scrollbar { display: none; }
 .listHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 4px 0 10px; }
 .listHeading h2 { font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
 .listHeading span { color: var(--muted); font-size: 12px; white-space: nowrap; }
@@ -325,7 +337,18 @@
 .resultsMatchHeading h2 { font-size: 17px; font-weight: 700; }
 .resultsMatchHeading span { color: var(--muted); font-size: 12px; }
 
-.tabs { display: flex; gap: 4px; overflow-x: auto; margin: 16px 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: 16px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  scrollbar-width: none;
+}
 .tab { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; border-bottom: 2px solid transparent; color: var(--muted); font-size: 13px; font-weight: 550; text-decoration: none; white-space: nowrap; }
 .tabActive { border-bottom-color: var(--accent); color: var(--accent); font-weight: 650; }
 .section { margin-top: 22px; }
@@ -757,6 +780,34 @@
 .aiVerdict[data-tone="propose_adjustment"] { color: var(--hit); border-color: color-mix(in srgb, var(--hit) 35%, var(--line)); }
 .aiVerdictLine { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 
+/* Category buttons: Verdict / Review / Evidence. */
+.aiTabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.aiTab {
+  display: inline-grid;
+  place-items: center;
+  min-height: 34px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.aiTab:hover { color: var(--ink); }
+.aiTabActive { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.aiTab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.aiPanel { margin-top: 12px; }
+
 /* One quiet card per block, matching the formPanel idiom. */
 .aiPanel {
   margin-top: 14px;
@@ -902,4 +953,6 @@
   .aiBoardRow:not(.aiBoardRowFinal) .aiPct { font-size: 12.5px; }
   .aiPickTag { position: static; justify-self: start; }
   .aiFactorColumns { grid-template-columns: 1fr; }
+  .aiTabs { display: flex; }
+  .aiTab { flex: 1 1 0; padding: 4px 8px; }
 }

@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import type { AiAnalysis, AiDecision, AiProbabilities, MatchDetails, Outcome } from "@/lib/types";
 import RequestAiAnalysis from "@/components/RequestAiAnalysis";
 import styles from "./ui.module.css";
@@ -19,6 +22,14 @@ const verdictCopy: Record<string, { label: string; sentence: string }> = {
   },
 };
 
+type AiSection = "verdict" | "review" | "evidence";
+
+const AI_SECTIONS: Array<{ id: AiSection; label: string }> = [
+  { id: "verdict", label: "Verdict" },
+  { id: "review", label: "Review" },
+  { id: "evidence", label: "Evidence" },
+];
+
 function timestampLabel(iso: string) {
   return new Intl.DateTimeFormat("en-GB", {
     day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
@@ -35,22 +46,35 @@ const OUTCOMES: Outcome[] = ["H", "D", "A"];
 type EvidenceRow = { label: string; reason: string | null };
 
 /**
- * Missing-evidence strings arrive as "bookmaker odds - unavailable; no market
- * cross-check of model probabilities possible." Split each into a module label
- * (left column) and its reason (right column) for the checklist table.
+ * Missing-evidence strings arrive in several shapes, all authored by the AI:
+ * "bookmaker odds - unavailable; no market cross-check of model probabilities
+ * possible.", "Confirmed lineups (no verified lineup provider configured)", or
+ * free-form sentences. Split each into a module label (left column) and its
+ * reason (right column) for the checklist table, falling back to the raw string.
  */
 function evidenceRows(raw: string[]): EvidenceRow[] {
   return raw.filter(Boolean).map((item) => {
-    const match = item.match(
+    const dashMatch = item.match(
       /^(.+?)\s*[-–—]\s*(?:unavailable|unverified|uncertain)\b[;,.:]?\s*(.*)$/i,
     );
-    if (!match) return { label: item, reason: null };
-    const label = match[1].trim();
-    const reason = match[2].trim().replace(/[.]$/, "");
-    return {
-      label: label.charAt(0).toUpperCase() + label.slice(1),
-      reason: reason || null,
-    };
+    if (dashMatch) {
+      const label = dashMatch[1].trim();
+      const reason = dashMatch[2].trim().replace(/[.]$/, "");
+      return {
+        label: label.charAt(0).toUpperCase() + label.slice(1),
+        reason: reason || null,
+      };
+    }
+    const parenMatch = item.match(/^(.{3,80}?)\s*\(([^)]{3,})\)\s*[.?:]?$/);
+    if (parenMatch) {
+      const label = parenMatch[1].trim();
+      const reason = parenMatch[2].trim().replace(/[.]$/, "");
+      return {
+        label: label.charAt(0).toUpperCase() + label.slice(1),
+        reason: reason || null,
+      };
+    }
+    return { label: item, reason: null };
   });
 }
 
@@ -144,6 +168,7 @@ function FactorList({ heading, factors, tone }: { heading: string; factors: stri
 }
 
 export default function AiAnalysisPanel({ match }: { match: MatchDetails }) {
+  const [activeSection, setActiveSection] = useState<AiSection>("verdict");
   const analysis: AiAnalysis | null = match.ai_analysis;
   const decision: AiDecision | null = match.decision;
   const missing = evidenceRows(analysis?.missing_or_uncertain ?? []);
@@ -190,42 +215,84 @@ export default function AiAnalysisPanel({ match }: { match: MatchDetails }) {
       </div>
       <p className={styles.aiVerdictLine}>{verdict.sentence}</p>
 
-      {decision?.no_pick ? (
-        <div className={styles.aiPanel}>
-          <h3 className={styles.aiPanelTitle}>No forecast published</h3>
-          <p className={styles.aiPanelBody}>
-            The evidence available before kickoff did not meet the decision engine&apos;s
-            requirements, so this match is not put forward as a prediction.
-          </p>
-          <EvidenceChecklist rows={missing} />
-        </div>
-      ) : (
-        <div className={styles.aiPanel}>
-          <h3 className={styles.aiPanelTitle}>Forecast</h3>
-          <MarketBoard decision={decision} adjustmentApplied={adjustmentApplied} />
+      <div className={styles.aiTabs} role="tablist" aria-label="AI analysis sections">
+        {AI_SECTIONS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            id={`ai-tab-${item.id}`}
+            aria-selected={activeSection === item.id}
+            aria-controls={`ai-panel-${item.id}`}
+            className={`${styles.aiTab} ${activeSection === item.id ? styles.aiTabActive : ""}`}
+            onClick={() => setActiveSection(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {activeSection === "verdict" && (
+        <div
+          className={styles.aiPanel}
+          role="tabpanel"
+          id="ai-panel-verdict"
+          aria-labelledby="ai-tab-verdict"
+        >
+          {decision?.no_pick ? (
+            <>
+              <h3 className={styles.aiPanelTitle}>No forecast published</h3>
+              <p className={styles.aiPanelBody}>
+                The evidence available before kickoff did not meet the decision engine&apos;s
+                requirements, so this match is not put forward as a prediction.
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className={styles.aiPanelTitle}>Forecast</h3>
+              <MarketBoard decision={decision} adjustmentApplied={adjustmentApplied} />
+            </>
+          )}
         </div>
       )}
 
-      <div className={styles.aiPanel}>
-        <h3 className={styles.aiPanelTitle}>What the review found</h3>
-        <p className={styles.aiSummary}>{analysis.evidence_summary || "No summary was returned."}</p>
-        <div className={styles.aiFactorColumns}>
-          <FactorList heading="Supports the model" factors={analysis.supporting_factors ?? []} tone="for" />
-          <FactorList heading="Challenges the model" factors={analysis.challenging_factors ?? []} tone="against" />
+      {activeSection === "review" && (
+        <div
+          className={styles.aiPanel}
+          role="tabpanel"
+          id="ai-panel-review"
+          aria-labelledby="ai-tab-review"
+        >
+          <h3 className={styles.aiPanelTitle}>What the review found</h3>
+          <p className={styles.aiSummary}>{analysis.evidence_summary || "No summary was returned."}</p>
+          <div className={styles.aiFactorColumns}>
+            <FactorList heading="Supports the model" factors={analysis.supporting_factors ?? []} tone="for" />
+            <FactorList heading="Challenges the model" factors={analysis.challenging_factors ?? []} tone="against" />
+          </div>
+          {analysis.draw_observations && (
+            <p className={styles.aiDraw}>
+              <span className={styles.aiDrawLabel}>Draw</span>
+              <span>{analysis.draw_observations}</span>
+            </p>
+          )}
         </div>
-        {analysis.draw_observations && (
-          <p className={styles.aiDraw}>
-            <span className={styles.aiDrawLabel}>Draw</span>
-            <span>{analysis.draw_observations}</span>
-          </p>
-        )}
-      </div>
+      )}
 
-      {!(decision?.no_pick && missing.length > 0) && (
-        <div className={styles.aiPanel}>
+      {activeSection === "evidence" && (
+        <div
+          className={styles.aiPanel}
+          role="tabpanel"
+          id="ai-panel-evidence"
+          aria-labelledby="ai-tab-evidence"
+        >
           <h3 className={styles.aiPanelTitle}>Data quality</h3>
           {missing.length > 0 ? (
-            <EvidenceChecklist rows={missing} />
+            <>
+              <p className={styles.aiPanelBody}>
+                These modules were missing or unverified when the analysis ran.
+              </p>
+              <EvidenceChecklist rows={missing} />
+            </>
           ) : (
             <p className={styles.aiQualityOk}>All key evidence was available at the forecast cutoff.</p>
           )}
